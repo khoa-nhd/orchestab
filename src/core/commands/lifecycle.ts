@@ -9,7 +9,7 @@ const MAX_UNDO = 50;
 
 // Shared helpers
 
-function isLive(t: Tab): boolean {
+export function isLive(t: Tab): boolean {
   return t.status === 'open' || t.status === 'asleep';
 }
 
@@ -62,7 +62,7 @@ function enterGroup(s: AppState, t: Tab, groupId: Id, index: number): void {
 }
 
 /** Drops every link to a real Chrome tab. */
-function detach(t: Tab): void {
+export function detach(t: Tab): void {
   delete t.chromeTabId;
   delete t.windowId;
   t.active = false;
@@ -142,15 +142,20 @@ function closeLabel(tabs: Tab[]): string {
   return `Closed ${title.trim() || host || url}`;
 }
 
-export function closeTabs(s: AppState, c: Cmd<'closeTabs'>, ctx: Ctx, effects: Effect[]): boolean {
-  const tabs = pickTabs(s, c.tabIds, notInactive);
-  if (tabs.length === 0) return false;
+/** Removes tabs the user closed, leaving one undo entry for all of them. */
+export function removeClosed(s: AppState, tabs: Tab[], ctx: Ctx): void {
   pushUndo(s, ctx, { label: closeLabel(tabs), kind: 'tabs', tabs: snapshotTabs(s, tabs), groups: [], widgets: [] });
-  emitClose(effects, tabs);
   for (const t of tabs) {
     leaveGroup(s, t);
     delete s.tabs[t.id];
   }
+}
+
+export function closeTabs(s: AppState, c: Cmd<'closeTabs'>, ctx: Ctx, effects: Effect[]): boolean {
+  const tabs = pickTabs(s, c.tabIds, notInactive);
+  if (tabs.length === 0) return false;
+  emitClose(effects, tabs);
+  removeClosed(s, tabs, ctx);
   return true;
 }
 
