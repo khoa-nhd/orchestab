@@ -326,6 +326,33 @@ describe('links', () => {
     expect(run(s, { type: 'pinTabs', tabIds: ['a'], workspaceId: 'nope' })).toBe(s);
   });
 
+  it('addLinks and importBookmarks pass over what is not an object', () => {
+    const odd = [null, undefined, 3, 'https://s.test/', [], { url: 'https://ok.test/', title: 'Ok' }] as unknown as { url: string; title: string }[];
+    expect(links(run(base(), { type: 'addLinks', widgetId: 'L1', index: 0, links: odd })).map((l) => l.url))
+      .toEqual(['https://ok.test/', 'https://one.test/', 'https://two.test/']);
+    const r = run(base(), {
+      type: 'importBookmarks', workspaceId: 'w1',
+      folders: [null, 7, {}, { title: 'No list', links: 'x' }, { title: 'Odd', links: odd }] as unknown as { title: string; links: typeof odd }[],
+    });
+    const added = Object.values(r.widgets).filter((w) => !base().widgets[w.id]) as LinksWidget[];
+    expect(added.map((w) => [w.title, w.links.map((l) => l.url)])).toEqual([['Odd', ['https://ok.test/']]]);
+    const s = base();
+    const none = null as unknown as [];
+    expect(run(s, { type: 'addLinks', widgetId: 'L1', index: 0, links: none })).toBe(s);
+    expect(run(s, { type: 'importBookmarks', workspaceId: 'w1', folders: none })).toBe(s);
+  });
+
+  it('pinTabs takes a tab once, and no address that the widget already has', () => {
+    const s = base();
+    s.tabs.b!.url = s.tabs.a!.url;
+    const r = run(s, { type: 'pinTabs', tabIds: ['a', 'a', 'b', 'c'], workspaceId: 'w1' });
+    expect(links(r).map((l) => l.url)).toEqual(['https://one.test/', 'https://two.test/', 'https://a.test/', 'https://c.test/']);
+    expect(run(r, { type: 'pinTabs', tabIds: ['c', 'b'], workspaceId: 'w1' })).toBe(r);
+    const bare = run(s, { type: 'deleteWidget', id: 'L1' });
+    const made = Object.values(run(bare, { type: 'pinTabs', tabIds: ['a', 'b', 'a'], workspaceId: 'w1' }).widgets).find((w) => w.kind === 'links');
+    expect((made as LinksWidget).links).toHaveLength(1);
+  });
+
   it('moves and deletes links', () => {
     let s = run(base(), { type: 'createWidget', workspaceId: 'w1', board: 'frequent', kind: 'links' });
     const other = Object.values(s.widgets).find((w) => w.kind === 'links' && w.id !== 'L1')!.id;

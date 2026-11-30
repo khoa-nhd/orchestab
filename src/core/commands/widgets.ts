@@ -13,8 +13,13 @@ function linksWidget(s: AppState, id: Id): LinksWidget | undefined {
   return w?.kind === 'links' ? w : undefined;
 }
 
+/** Commands come from messages and files: their lists may hold anything. */
+function objectsIn<T extends object>(list: T[]): T[] {
+  return Array.isArray(list) ? list.filter((x) => typeof x === 'object' && x !== null) : [];
+}
+
 function makeLinks(ctx: Ctx, input: { url: string; title: string }[]): Link[] {
-  return input
+  return objectsIn(input)
     .filter((l) => typeof l.url === 'string' && isAllowedUrl(l.url))
     .map((l) => ({ id: ctx.newId(), url: l.url, title: (typeof l.title === 'string' && l.title.trim()) || l.url }));
 }
@@ -78,14 +83,17 @@ export function addLinks(s: AppState, c: Cmd<'addLinks'>, ctx: Ctx): boolean {
 export function pinTabs(s: AppState, c: Cmd<'pinTabs'>, ctx: Ctx): boolean {
   const ws = s.workspaces[c.workspaceId];
   if (!ws) return false;
+  const first = ws.boards.frequent.flat().find((p) => p.kind === 'links' && linksWidget(s, p.id));
+  const target = first && linksWidget(s, first.id);
+  const pinned = new Set(target?.links.map((l) => l.url));
   const input = c.tabIds.flatMap((id) => {
     const t = s.tabs[id];
-    return t ? [{ url: t.url, title: t.title }] : [];
+    if (!t || pinned.has(t.url)) return [];
+    pinned.add(t.url);
+    return [{ url: t.url, title: t.title }];
   });
   const links = makeLinks(ctx, input);
   if (links.length === 0) return false;
-  const first = ws.boards.frequent.flat().find((p) => p.kind === 'links' && linksWidget(s, p.id));
-  const target = first && linksWidget(s, first.id);
   if (target) target.links.push(...links);
   else newLinksWidget(s, ws.id, 'Links', links, ctx);
   return true;
@@ -118,7 +126,7 @@ export function importBookmarks(s: AppState, c: Cmd<'importBookmarks'>, ctx: Ctx
   const ws = s.workspaces[c.workspaceId];
   if (!ws) return false;
   let changed = false;
-  for (const folder of c.folders) {
+  for (const folder of objectsIn(c.folders)) {
     const links = makeLinks(ctx, folder.links);
     if (links.length === 0) continue;
     newLinksWidget(s, ws.id, (typeof folder.title === 'string' && folder.title.trim()) || 'Bookmarks', links, ctx);
