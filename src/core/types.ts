@@ -47,3 +47,24 @@ export type Effect =
   | { type: 'close'; tabs: Tab[] } | { type: 'closeChromeTab'; chromeTabId: number } | { type: 'discard'; tabs: Tab[] }
   | { type: 'notice'; message: string };
 export type Result = { state: AppState; effects: Effect[] };
+export type Command =
+  | { type: 'createWorkspace'; name: string } | { type: 'renameWorkspace'; id: Id; name: string }
+  | { type: 'selectWorkspace'; id: Id } | { type: 'reorderWorkspaces'; order: Id[] }
+  | { type: 'deleteWorkspace'; id: Id; mode: 'dissolve' | 'close'; targetId?: Id }
+  | { type: 'createGroup'; workspaceId: Id; title?: string; color?: GroupColor; tabIds?: Id[]; column?: number; index?: number }
+  | { type: 'updateGroup'; id: Id; patch: Partial<Pick<Group, 'title' | 'color' | 'view' | 'collapsed' | 'neverSleep'>> }
+  | { type: 'moveGroupToWorkspace'; id: Id; workspaceId: Id } | { type: 'deleteGroup'; id: Id; mode: 'dissolve' | 'close' }
+  | { type: 'movePanel'; workspaceId: Id; panel: PanelRef; board: BoardName; column: number; index: number }
+  | { type: 'setAllCollapsed'; workspaceId: Id; board: BoardName; collapsed: boolean }
+  | { type: 'moveTabs'; tabIds: Id[]; groupId: Id; index: number } | { type: 'moveTabsToWorkspace'; tabIds: Id[]; workspaceId: Id }
+  | { type: 'setNeverSleep'; tabIds: Id[]; value: boolean }
+  | { type: 'openTab'; tabId: Id } | { type: 'openUrl'; url: string; groupId?: Id } | { type: 'closeTabs'; tabIds: Id[] }
+  | { type: 'sleepTabs'; tabIds: Id[] } | { type: 'stashTabs'; tabIds: Id[] } | { type: 'stashGroup'; id: Id } | { type: 'stashWorkspace'; id: Id }
+  | { type: 'restoreInactive'; tabIds: Id[]; open: boolean } | { type: 'deleteInactive'; tabIds: Id[] } | { type: 'undo'; entryId?: Id }
+  | { type: 'createWidget'; workspaceId: Id; board: BoardName; kind: Widget['kind'] }
+  | { type: 'updateWidget'; id: Id; patch: Record<string, unknown> } | { type: 'deleteWidget'; id: Id }
+  | { type: 'addLinks'; widgetId: Id; links: { url: string; title: string }[]; index: number }
+  | { type: 'pinTabs'; tabIds: Id[]; workspaceId: Id } // to the first links widget, creating "Links" if none
+  | { type: 'moveLink'; linkId: Id; fromWidgetId: Id; toWidgetId: Id; index: number } | { type: 'deleteLink'; widgetId: Id; linkId: Id }
+  | { type: 'importBookmarks'; workspaceId: Id; folders: { title: string; links: { url: string; title: string }[] }[] }
+  | { type: 'updateSettings'; patch: Partial<Settings> } | { type: 'replaceState'; state: AppState };
