@@ -7,7 +7,7 @@ async function open(b: Browser, site: string, ...titles: string[]): Promise<void
   for (const title of titles) await b.tileOf(title);
 }
 
-const toasts = (pages: Page[]) => Promise.all(pages.map((p) => p.getByRole('status').textContent()));
+const toasts = (pages: Page[]) => Promise.all(pages.map((p) => p.locator('.toasts').textContent()));
 
 test('a notice of the engine shows once, on one page', async ({ browser_: b }) => {
   const app = await b.openApp();
@@ -18,7 +18,7 @@ test('a notice of the engine shows once, on one page', async ({ browser_: b }) =
   await app.reload();
   await expect(app.getByRole('heading', { name: 'Orchestab' })).toBeVisible();
   await app.waitForTimeout(300);
-  expect(await app.getByRole('status').textContent()).toBe('');
+  expect(await app.locator('.toasts').textContent()).toBe('');
 });
 
 test('menus, renaming and the + field with a real layout and focus', async ({ browser_: b, site }) => {

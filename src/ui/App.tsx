@@ -1,11 +1,16 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { Host } from '../host/Host';
 import { Board } from './Board';
 import { MenuProvider } from './ContextMenu';
+import { DndProvider } from './dnd/DndProvider';
+import { Marquee } from './dnd/Marquee';
+import { SelectionProvider } from './dnd/useSelection';
+import { optimistic } from './optimistic';
 import './theme.css';
 import './shell.css';
 import './board.css';
 import './overlays.css';
+import './dnd/dnd.css';
 import { ToastProvider, useToast } from './Toasts';
 import { TopBar } from './TopBar';
 import { HostContext, useAppState, useHost } from './useHost';
@@ -13,12 +18,17 @@ import { useTheme } from './useTheme';
 import { UiProvider } from './useUi';
 
 export function App({ host }: { host: Host }) {
+  const shown = useMemo(() => optimistic(host), [host]);
   return (
-    <HostContext value={host}>
+    <HostContext value={shown}>
       <ToastProvider>
         <UiProvider>
           <MenuProvider>
-            <Shell />
+            <SelectionProvider>
+              <DndProvider>
+                <Shell />
+              </DndProvider>
+            </SelectionProvider>
           </MenuProvider>
         </UiProvider>
       </ToastProvider>
@@ -35,9 +45,9 @@ function Shell() {
   return (
     <>
       <TopBar />
-      <main>
+      <Marquee>
         <Board key={activeWorkspaceId} board="tabs" workspaceId={activeWorkspaceId} />
-      </main>
+      </Marquee>
     </>
   );
 }

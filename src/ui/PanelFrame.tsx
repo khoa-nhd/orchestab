@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { useId, type MouseEvent, type ReactNode } from 'react';
 import type { GroupColor, PanelRef } from '../core/types';
+import { useIsDragged } from './dnd/dragStore';
 import { InlineInput } from './InlineInput';
 
 interface Props {
@@ -25,10 +26,11 @@ interface Props {
 export function PanelFrame({ panel, title, actions, collapsed, onToggle, color, lead, aside, rename, onContextMenu, children }: Props) {
   const titleId = useId();
   const bodyId = useId();
+  const dragged = useIsDragged('panel', panel.id);
   return (
     <section
       className="panel" data-panel={`${panel.kind}:${panel.id}`} data-color={color} data-collapsed={collapsed || undefined}
-      aria-labelledby={titleId} onContextMenu={onContextMenu}
+      data-dragged={dragged || undefined} aria-labelledby={titleId} onContextMenu={onContextMenu}
     >
       <header className="panel-header">
         <button

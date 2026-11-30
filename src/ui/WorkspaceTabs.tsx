@@ -1,7 +1,9 @@
 import { Archive, Pencil, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type MouseEvent } from 'react';
 import type { Id, Workspace } from '../core/types';
 import { menuPoint, useMenu } from './ContextMenu';
+import { boxOf, placeOn, useDropTarget, useIsDragged, type Resolve } from './dnd/dragStore';
+import { insertionAt, lineBeside } from './dnd/insertion';
 import { InlineInput } from './InlineInput';
 import { useAppState, useDispatch } from './useHost';
 import { useUi } from './useUi';
@@ -22,6 +24,17 @@ function useSidewaysWheel() {
   return strip;
 }
 
+/** Tabs and groups go into a workspace; a workspace's own tab goes between the others. */
+const onWorkspaces: Resolve = (point, item, hit) => {
+  const tab = hit.closest<HTMLElement>('[data-workspace-id]');
+  if (item.kind !== 'workspace') return tab ? placeOn({ kind: 'workspace', id: tab.dataset.workspaceId! }, tab) : null;
+  const tabs = [...hit.closest('nav')!.querySelectorAll('[data-workspace-id]')].map(boxOf);
+  const found = insertionAt('icon', tabs, point); // they stand in a row
+  return found && {
+    target: { kind: 'workspaceOrder', index: found.index }, mark: { kind: 'line', box: lineBeside('icon', tabs[found.at]!, found.side) },
+  };
+};
+
 export function WorkspaceTabs() {
   const { workspaces, workspaceOrder, activeWorkspaceId } = useAppState();
   const dispatch = useDispatch();
@@ -30,6 +43,7 @@ export function WorkspaceTabs() {
   const [renaming, setRenaming] = useState<Id | null>(null);
   const [adding, setAdding] = useState(false);
   const strip = useSidewaysWheel();
+  const dropTarget = useDropTarget(onWorkspaces);
 
   useEffect(() => {
     strip.current!.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
@@ -52,18 +66,18 @@ export function WorkspaceTabs() {
   };
 
   return (
-    <nav className="workspaces" aria-label="Workspaces">
+    <nav ref={dropTarget} className="workspaces" aria-label="Workspaces">
       <div ref={strip} className="workspace-strip">
         {workspaceOrder.map((id) => workspaces[id]!).map((w) => (
           // The button stays in place under the field, so that the focus can return to it.
           <span key={w.id} className="workspace" data-renaming={renaming === w.id || undefined}>
-            <button
-              className="workspace-tab" aria-current={w.id === activeWorkspaceId || undefined} title={w.name}
+            <WorkspaceTab
+              id={w.id} aria-current={w.id === activeWorkspaceId || undefined} title={w.name}
               onClick={() => dispatch({ type: 'selectWorkspace', id: w.id })}
               onDoubleClick={() => setRenaming(w.id)} onContextMenu={(e) => showMenu(e, w)}
             >
               {w.name}
-            </button>
+            </WorkspaceTab>
             {renaming === w.id && (
               <InlineInput
                 className="workspace-input" label="Workspace name" initial={w.name} onBlur="submit" close={() => setRenaming(null)}
@@ -82,4 +96,9 @@ export function WorkspaceTabs() {
       <button className="icon-button" aria-label="New workspace" title="New workspace" onClick={() => setAdding(true)}><Plus size={14} /></button>
     </nav>
   );
+}
+
+function WorkspaceTab({ id, ...rest }: Omit<ComponentProps<'button'>, 'id'> & { id: Id }) {
+  const dragged = useIsDragged('workspace', id);
+  return <button {...rest} className="workspace-tab" data-workspace-id={id} data-dragged={dragged || undefined} />;
 }

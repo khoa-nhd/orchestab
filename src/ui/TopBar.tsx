@@ -1,5 +1,6 @@
 import { ChevronsDownUp, ChevronsUpDown, FolderPlus, Search, Settings, Star } from 'lucide-react';
 import { Clock } from './Clock';
+import { placeOn, useDropTarget } from './dnd/dragStore';
 import { useAppState, useDispatch } from './useHost';
 import { useUi } from './useUi';
 import { WorkspaceTabs } from './WorkspaceTabs';
@@ -8,6 +9,9 @@ export function TopBar() {
   const state = useAppState();
   const dispatch = useDispatch();
   const ui = useUi();
+  const frequent = useDropTarget((_point, item, hit) => (
+    item.kind === 'tabs' ? placeOn({ kind: 'frequent' }, hit.closest('button')!) : null
+  ));
   const { activeWorkspaceId: workspaceId, settings: { clock } } = state;
   const panels = state.workspaces[workspaceId]!.boards.tabs.flat();
   const allCollapsed = panels.every((p) => (p.kind === 'group' ? state.groups[p.id] : state.widgets[p.id])?.collapsed);
@@ -22,7 +26,10 @@ export function TopBar() {
       >
         <Search size={14} /><span>Search</span>
       </button>
-      <button className="button quiet" aria-label="Frequent" aria-expanded={ui.frequentOpen} onClick={() => ui.setFrequentOpen(!ui.frequentOpen)}>
+      <button
+        ref={frequent} className="button quiet" aria-label="Frequent" aria-expanded={ui.frequentOpen}
+        onClick={() => ui.setFrequentOpen(!ui.frequentOpen)}
+      >
         <Star size={14} /><span>Frequent</span>
       </button>
       <div className="topbar-tools">

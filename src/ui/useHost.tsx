@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
 import type { AppState, Command } from '../core/types';
-import type { Host } from '../host/Host';
+import type { OptimisticHost } from './optimistic';
 import { useToast } from './Toasts';
 
-export const HostContext = createContext<Host | null>(null);
+export const HostContext = createContext<OptimisticHost | null>(null);
 
-export function useHost(): Host {
+export function useHost(): OptimisticHost {
   const host = useContext(HostContext);
   if (!host) throw new Error('No host');
   return host;
@@ -23,5 +23,14 @@ export function useDispatch(): (command: Command) => void {
   const toast = useToast();
   return useCallback((command: Command) => {
     void host.dispatch(command).then(({ notices }) => notices.forEach(toast));
+  }, [host, toast]);
+}
+
+/** Like useDispatch; the outcome is shown before the host has it. */
+export function useDrop(): (commands: Command[]) => void {
+  const host = useHost();
+  const toast = useToast();
+  return useCallback((commands: Command[]) => {
+    void host.expect(commands).then(({ notices }) => notices.forEach(toast));
   }, [host, toast]);
 }

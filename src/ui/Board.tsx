@@ -1,18 +1,18 @@
 import { useSyncExternalStore } from 'react';
 import type { AppState, BoardName, Id, PanelRef } from '../core/types';
+import { displayColumns, visibleColumns } from './columns';
+import { useDropTarget } from './dnd/dragStore';
+import { boardTarget } from './dnd/places';
 import { GroupPanel } from './GroupPanel';
-import { useAppState } from './useHost';
-
-const MIN_COLUMN = 260;
+import { useAppState, useHost } from './useHost';
 
 function onResize(listener: () => void): () => void {
   window.addEventListener('resize', listener);
   return () => window.removeEventListener('resize', listener);
 }
 
-/** How many of the columns fit; column i is then shown in column i % n. */
 function useVisibleColumns(columns: number): number {
-  return useSyncExternalStore(onResize, () => Math.max(1, Math.min(columns, Math.floor(window.innerWidth / MIN_COLUMN))));
+  return useSyncExternalStore(onResize, () => visibleColumns(columns));
 }
 
 /** Widgets of the other kinds are drawn here too once they exist. */
@@ -31,11 +31,12 @@ export function Board({ board, workspaceId }: { board: BoardName; workspaceId: I
   const state = useAppState();
   const columns = state.workspaces[workspaceId]?.boards[board] ?? [];
   const visible = useVisibleColumns(columns.length);
+  const dropTarget = useDropTarget(boardTarget(useHost().getState));
   return (
-    <div className="board" data-board={board}>
-      {Array.from({ length: visible }, (_, n) => (
+    <div ref={dropTarget} className="board" data-board={board}>
+      {displayColumns(columns, visible).map((panels, n) => (
         <div key={n} className="board-column" data-column={n}>
-          {columns.filter((_, i) => i % visible === n).flat().map((panel) => renderPanel(state, panel))}
+          {panels.map((panel) => renderPanel(state, panel))}
         </div>
       ))}
     </div>

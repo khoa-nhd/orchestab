@@ -114,7 +114,7 @@ describe('toasts', () => {
     const s = baseState();
     addTab(s, 'u1', 't1');
     const { host } = renderApp(s, (h) => { h.answer = ['No luck']; });
-    const region = screen.getByRole('status');
+    const region = screen.getAllByRole('status').find((e) => e.classList.contains('toasts'))!;
     expect(region.textContent).toBe('');
     await act(async () => { fireEvent.click(tile('t1')); });
     expect(region.textContent).toBe('No luck');

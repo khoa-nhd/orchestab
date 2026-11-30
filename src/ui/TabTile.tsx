@@ -1,9 +1,11 @@
 import { AppWindow, Coffee, Moon, Volume2, X, type LucideIcon } from 'lucide-react';
 import { memo, type KeyboardEvent, type MouseEvent } from 'react';
 import { sameValue } from '../core/commands/board';
-import type { Tab, View } from '../core/types';
+import type { Id, Tab, View } from '../core/types';
 import type { Host } from '../host/Host';
 import { menuPoint, useMenu } from './ContextMenu';
+import { useDragStore, useIsDragged } from './dnd/dragStore';
+import { useIsSelected, useSelectionStore } from './dnd/useSelection';
 import { Favicon } from './Favicon';
 import { hostname, tabTitle } from './names';
 import { tileItems } from './tileMenu';
@@ -28,40 +30,57 @@ function marks(tab: Tab, exemptDomain: boolean, host: Host): { icon: LucideIcon;
   ];
 }
 
-/** The tile after this one, else the one before: where the focus goes when this one is closed. */
-function neighbour(tile: HTMLElement): HTMLElement | null | undefined {
-  const li = tile.closest('li');
-  return (li?.nextElementSibling ?? li?.previousElementSibling)?.querySelector<HTMLElement>('[data-tab-id]');
+/** Where the focus goes when these are closed: the tile after this one, else the one before; of its panel, else of any. */
+function neighbour(tile: HTMLElement, closed: Id[]): HTMLElement | undefined {
+  for (const root of [tile.closest('ul')!, document]) {
+    const all = [...root.querySelectorAll<HTMLElement>('[data-tab-id]')];
+    const stays = (other: HTMLElement) => !closed.includes(other.dataset.tabId!);
+    const at = all.indexOf(tile);
+    const next = all.slice(at + 1).find(stays) ?? all.slice(0, at).findLast(stays);
+    if (next || closed.length === 1) return next;
+  }
+  return undefined;
 }
 
 function Tile({ tab, exemptDomain, layout, size, createGroup }: Props) {
   const host = useHost();
   const dispatch = useDispatch();
   const openMenu = useMenu();
+  const selection = useSelectionStore();
+  const drag = useDragStore();
+  const selected = useIsSelected(tab.id);
+  const dragged = useIsDragged('tab', tab.id);
   const title = tabTitle(tab);
   const isCurrent = tab.active && tab.windowId !== undefined && tab.windowId === host.currentWindowId;
   const icons = marks(tab, exemptDomain, host);
   const close = () => dispatch({ type: 'closeTabs', tabIds: [tab.id] });
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.key !== 'Delete' || e.repeat) return; // held down, it would go through the whole panel
-    neighbour(e.currentTarget)?.focus();
-    close();
+    if (e.key !== 'Delete' || e.repeat || drag.item) return; // held down, it would go through the whole panel
+    const tabIds = selection.with(tab.id);
+    neighbour(e.currentTarget, tabIds)?.focus();
+    dispatch({ type: 'closeTabs', tabIds });
   };
   const onAuxClick = (e: MouseEvent) => { if (e.button === 1) close(); };
   const onMouseDown = (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); }; // no autoscroll
   const onContextMenu = (e: MouseEvent<HTMLElement>) => {
     e.preventDefault();
     e.stopPropagation(); // the panel has a menu of its own
-    openMenu({ label: title, items: tileItems(host, tab, dispatch, createGroup), at: menuPoint(e), opener: e.currentTarget });
+    const { tabs } = host.getState();
+    const chosen = selection.with(tab.id).map((id) => tabs[id]!);
+    const label = chosen.length > 1 ? `${chosen.length} tabs` : title;
+    openMenu({ label, items: tileItems(host, chosen, dispatch, createGroup), at: menuPoint(e), opener: e.currentTarget });
   };
 
   return (
-    <li className="tile" data-sleeping={tab.status === 'asleep' || tab.status === 'ghost' || undefined}>
+    <li
+      className="tile" data-sleeping={tab.status === 'asleep' || tab.status === 'ghost' || undefined}
+      data-selected={selected || undefined} data-dragged={dragged || undefined}
+    >
       <button
         className="tile-main" data-tab-id={tab.id} data-status={tab.status} title={`${title}\n${tab.url}`}
-        aria-current={isCurrent || undefined}
-        onClick={() => dispatch({ type: 'openTab', tabId: tab.id })}
+        aria-current={isCurrent || undefined} aria-pressed={selected || undefined} aria-describedby="drag-help"
+        onClick={(e) => { if (!selection.click(tab.id, e)) dispatch({ type: 'openTab', tabId: tab.id }); }}
         onKeyDown={onKeyDown} onAuxClick={onAuxClick} onMouseDown={onMouseDown} onContextMenu={onContextMenu}
       >
         {layout !== 'text' && <Favicon url={tab.url} title={tab.title} large={size === 'L' || layout === 'grid'} />}
