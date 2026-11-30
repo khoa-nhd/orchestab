@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Id } from '../core/types';
+import type { Id, Widget } from '../core/types';
 import { DeleteDialog, type DeleteTarget } from './DeleteDialog';
 import { useDispatch, useHost } from './useHost';
 
@@ -12,11 +12,19 @@ export interface Ui {
   renamingGroupId: Id | null; setRenamingGroupId: (id: Id | null) => void;
   /** Adds a group to the workspace, with these tabs, and edits its name. */
   createGroup: (workspaceId: Id, tabIds?: Id[]) => void;
-  /** Deletes what holds no tabs, else asks what becomes of them. */
+  /** Deletes what is empty, else asks first. */
   requestDelete: (target: DeleteTarget) => void;
 }
 
 const GROUP_WAIT = 3_000; // a group that appears later is not the one that was asked for
+
+function isEmpty(widget: Widget): boolean {
+  switch (widget.kind) {
+    case 'links': return widget.links.length === 0;
+    case 'note': return widget.text.trim() === '';
+    case 'todo': return widget.items.length === 0;
+  }
+}
 
 const UiContext = createContext<Ui | null>(null);
 
@@ -54,15 +62,22 @@ export function UiProvider({ children }: { children: ReactNode }) {
   }, [host, dispatch]);
 
   const requestDelete = useCallback((target: DeleteTarget) => {
-    const { groups, workspaces } = host.getState();
+    const { groups, workspaces, widgets } = host.getState();
+    if (target.kind === 'widget') {
+      const widget = widgets[target.id];
+      if (widget && !isEmpty(widget)) setDeleting(target);
+      else dispatch({ type: 'deleteWidget', id: target.id });
+      return;
+    }
     if (target.kind === 'group') {
       if (groups[target.id]?.tabIds.length) setDeleting(target);
       else dispatch({ type: 'deleteGroup', id: target.id, mode: 'dissolve' });
       return;
     }
-    const holdsTabs = (workspaces[target.id]?.inactiveTabIds.length ?? 0) > 0
-      || Object.values(groups).some((g) => g.workspaceId === target.id && g.tabIds.length > 0);
-    if (holdsTabs) setDeleting(target);
+    const holdsAny = (workspaces[target.id]?.inactiveTabIds.length ?? 0) > 0
+      || Object.values(groups).some((g) => g.workspaceId === target.id && g.tabIds.length > 0)
+      || Object.values(widgets).some((w) => w.workspaceId === target.id);
+    if (holdsAny) setDeleting(target);
     else dispatch({ type: 'deleteWorkspace', id: target.id, mode: 'dissolve' });
   }, [host, dispatch]);
   const stopDeleting = useCallback(() => setDeleting(null), []);

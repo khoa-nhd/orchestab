@@ -5,6 +5,9 @@ import { useDropTarget } from './dnd/dragStore';
 import { boardTarget } from './dnd/places';
 import { GroupPanel } from './GroupPanel';
 import { useAppState, useHost } from './useHost';
+import { LinksWidget } from './widgets/LinksWidget';
+import { NoteWidget } from './widgets/NoteWidget';
+import { TodoWidget } from './widgets/TodoWidget';
 
 function onResize(listener: () => void): () => void {
   window.addEventListener('resize', listener);
@@ -15,8 +18,14 @@ function useVisibleColumns(columns: number): number {
   return useSyncExternalStore(onResize, () => visibleColumns(columns));
 }
 
-/** Widgets of the other kinds are drawn here too once they exist. */
 function renderPanel(state: AppState, panel: PanelRef) {
+  const widget = panel.kind === 'group' ? undefined : state.widgets[panel.id];
+  switch (widget?.kind) {
+    case 'links': return <LinksWidget key={widget.id} widget={widget} />;
+    case 'note': return <NoteWidget key={widget.id} widget={widget} />;
+    case 'todo': return <TodoWidget key={widget.id} widget={widget} />;
+    default: break;
+  }
   const group = panel.kind === 'group' && state.groups[panel.id];
   if (!group) return null;
   return (

@@ -3,6 +3,7 @@ import { Clock } from './Clock';
 import { placeOn, useDropTarget } from './dnd/dragStore';
 import { useAppState, useDispatch } from './useHost';
 import { useUi } from './useUi';
+import { AddWidget } from './widgets/AddWidget';
 import { WorkspaceTabs } from './WorkspaceTabs';
 
 export function TopBar() {
@@ -27,11 +28,13 @@ export function TopBar() {
         <Search size={14} /><span>Search</span>
       </button>
       <button
-        ref={frequent} className="button quiet" aria-label="Frequent" aria-expanded={ui.frequentOpen}
+        ref={frequent} className="button quiet" aria-label="Frequent" title="Frequent (F)" aria-keyshortcuts="F"
+        aria-expanded={ui.frequentOpen} aria-controls="frequent" data-frequent-toggle=""
         onClick={() => ui.setFrequentOpen(!ui.frequentOpen)}
       >
         <Star size={14} /><span>Frequent</span>
       </button>
+      <AddWidget board="tabs" workspaceId={workspaceId} />
       <div className="topbar-tools">
         <button className="icon-button" aria-label="New group" title="New group" onClick={() => ui.createGroup(workspaceId)}>
           <FolderPlus size={16} />

@@ -1,6 +1,7 @@
 import { DndContext, PointerSensor, useDraggable, useSensor, useSensors } from '@dnd-kit/core';
 import { useEffect, useMemo, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useDispatch, useDrop, useHost } from '../useHost';
+import { useUi } from '../useUi';
 import { DragController } from './dragController';
 import { DragLayer } from './DragLayer';
 import { DragContext } from './dragStore';
@@ -24,9 +25,12 @@ export function DndProvider({ children }: { children: ReactNode }) {
   const dispatch = useDispatch();
   const drop = useDrop();
   const selection = useSelectionStore();
+  const { setFrequentOpen } = useUi();
   const controller = useMemo(
-    () => new DragController(host, selection, drop, dispatch, () => document.querySelector('[data-board="tabs"]')),
-    [host, selection, drop, dispatch],
+    () => new DragController(
+      host, selection, drop, dispatch, () => document.querySelector('[data-board="tabs"]'), () => setFrequentOpen(true),
+    ),
+    [host, selection, drop, dispatch, setFrequentOpen],
   );
   const keyboard = useMemo(() => ({
     keyboardCodes: KEYS, coordinateGetter: (e: globalThis.KeyboardEvent) => controller.step(e),

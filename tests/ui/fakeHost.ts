@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import { apply } from '../../src/core/apply';
 import { createInitialState, DEFAULT_VIEW } from '../../src/core/defaults';
-import type { AppState, Command, Group, Id, Tab } from '../../src/core/types';
+import type { AppState, BoardName, Command, Group, Id, Link, Tab, Widget } from '../../src/core/types';
 import type { Host } from '../../src/host/Host';
 
 let n = 0;
@@ -97,3 +97,27 @@ export function addTab(state: AppState, groupId: Id, id: Id, patch: Partial<Tab>
   state.groups[groupId]!.tabIds.push(id);
   return tab;
 }
+
+function addWidget<T extends Widget>(state: AppState, widget: T, board: BoardName, column: number): T {
+  state.widgets[widget.id] = widget;
+  state.workspaces[widget.workspaceId]!.boards[board][column]!.push({ kind: widget.kind, id: widget.id });
+  return widget;
+}
+type Where = { workspaceId?: Id; board?: BoardName; column?: number; title?: string };
+const base = (id: Id, { workspaceId = 'w1', title = id }: Where) => ({ id, workspaceId, title, collapsed: false });
+
+export const link = (id: Id): Link => ({ id, url: `https://${id}.example.com/`, title: `Link ${id}` });
+
+/** Each link has the id, the address and the title of its name. */
+export const addLinks = (state: AppState, id: Id, links: Id[], at: Where = {}) => addWidget(
+  state, { ...base(id, at), kind: 'links' as const, links: links.map(link), view: { ...DEFAULT_VIEW } }, 'frequent', at.column ?? 0,
+);
+export const addNote = (state: AppState, id: Id, text: string, at: Where = {}) => addWidget(
+  state, { ...base(id, at), kind: 'note' as const, text }, at.board ?? 'frequent', at.column ?? 0,
+);
+/** Done items are written with an "x " in front. */
+export const addTodo = (state: AppState, id: Id, items: string[], at: Where = {}) => addWidget(
+  state,
+  { ...base(id, at), kind: 'todo' as const, items: items.map((t, i) => ({ id: `${id}-${i}`, text: t.replace(/^x /, ''), done: t.startsWith('x ') })) },
+  at.board ?? 'frequent', at.column ?? 0,
+);

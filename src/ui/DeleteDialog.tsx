@@ -1,12 +1,28 @@
 import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import type { AppState, Id } from '../core/types';
+import type { AppState, Command, Id, Widget } from '../core/types';
 import { groupTitle } from './names';
 import { useAppState, useDispatch } from './useHost';
 
-export interface DeleteTarget { kind: 'group' | 'workspace'; id: Id }
+export interface DeleteTarget { kind: 'group' | 'workspace' | 'widget'; id: Id }
 
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
+function contents(widget: Widget): string {
+  switch (widget.kind) {
+    case 'links': return count(widget.links.length, 'link');
+    case 'note': return 'text';
+    case 'todo': return count(widget.items.length, 'item');
+  }
+}
+
+function removal({ kind, id }: DeleteTarget, mode: 'dissolve' | 'close'): Command {
+  switch (kind) {
+    case 'group': return { type: 'deleteGroup', id, mode };
+    case 'workspace': return { type: 'deleteWorkspace', id, mode };
+    case 'widget': return { type: 'deleteWidget', id };
+  }
+}
 
 /** What the dialog says; null once the target is gone. */
 function describe(state: AppState, { kind, id }: DeleteTarget): { name: string; text: string } | null {
@@ -17,15 +33,21 @@ function describe(state: AppState, { kind, id }: DeleteTarget): { name: string; 
       text: `This group has ${count(group.tabIds.length, 'tab')}. Dissolve keeps them in Ungrouped. Close closes them.`,
     } : null;
   }
+  if (kind === 'widget') {
+    const widget = state.widgets[id];
+    return widget ? { name: widget.title, text: `It has ${contents(widget)}. This cannot be undone.` } : null;
+  }
   const workspace = state.workspaces[id];
   const heir = state.workspaces[state.workspaceOrder.find((other) => other !== id) ?? ''];
   if (!workspace || !heir) return null;
   const tabs = Object.values(state.groups).reduce((sum, g) => sum + (g.workspaceId === id ? g.tabIds.length : 0), 0);
   const inactive = workspace.inactiveTabIds.length;
+  const widgets = Object.values(state.widgets).filter((w) => w.workspaceId === id).length;
   return {
     name: workspace.name,
     text: `This workspace has ${count(tabs, 'tab')}${inactive ? ` and ${inactive} in Inactive` : ''}. `
-      + `Dissolve moves them to “${heir.name}”. Close closes the tabs${inactive ? ' and removes the Inactive entries' : ''}.`,
+      + `Dissolve moves them to “${heir.name}”. Close closes the tabs${inactive ? ' and removes the Inactive entries' : ''}.`
+      + (widgets ? ` Either way, ${count(widgets, 'widget')} ${widgets === 1 ? 'is' : 'are'} deleted with it.` : ''),
   };
 }
 
@@ -47,7 +69,7 @@ export function DeleteDialog({ target, onClose }: { target: DeleteTarget; onClos
 
   const remove = (mode: 'dissolve' | 'close') => {
     onClose();
-    dispatch(target.kind === 'group' ? { type: 'deleteGroup', id: target.id, mode } : { type: 'deleteWorkspace', id: target.id, mode });
+    dispatch(removal(target, mode));
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -72,8 +94,14 @@ export function DeleteDialog({ target, onClose }: { target: DeleteTarget; onClos
         <div className="dialog-buttons">
           <button ref={cancel} className="button" onClick={onClose}>Cancel</button>
           <span className="spacer" />
-          <button className="button danger" onClick={() => remove('close')}>Close</button>
-          <button className="button primary" onClick={() => remove('dissolve')}>Dissolve</button>
+          {target.kind === 'widget' ? (
+            <button className="button danger" onClick={() => remove('close')}>Delete</button>
+          ) : (
+            <>
+              <button className="button danger" onClick={() => remove('close')}>Close</button>
+              <button className="button primary" onClick={() => remove('dissolve')}>Dissolve</button>
+            </>
+          )}
         </div>
       </div>
     </div>,

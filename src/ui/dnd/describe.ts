@@ -13,7 +13,7 @@ export function describePlace(state: AppState, item: Dragged, target: Target | u
     case 'group': return `Place ${target.index + 1} in ${groupName(state, target.groupId)}.`;
     case 'cell': return item.kind === 'tabs'
       ? `New group in column ${shownColumn(state, target.column)}.`
-      : `Column ${shownColumn(state, target.column)}, place ${target.index + 1}.`;
+      : `${target.board === 'frequent' ? 'Frequent, column' : 'Column'} ${shownColumn(state, target.column)}, place ${target.index + 1}.`;
     case 'workspace': return `Workspace ${state.workspaces[target.id]?.name ?? ''}.`;
     case 'links': return `Place ${target.index + 1} in ${state.widgets[target.widgetId]?.title ?? 'a list of links'}.`;
     case 'frequent': return 'Frequent.';

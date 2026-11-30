@@ -1,0 +1,129 @@
+/* Frequent: between the top bar and the tab board. It grows to the height of what it holds and nothing in it scrolls. */
+
+.frequent {
+  display: grid;
+  grid-template-rows: 0fr;
+  border-bottom: 1px solid transparent;
+  transition: grid-template-rows var(--motion), border-color var(--motion);
+}
+.frequent[data-open] { grid-template-rows: 1fr; border-color: var(--border); }
+.frequent-slide { min-height: 0; min-width: 0; }
+.frequent:not([data-settled]) > .frequent-slide { overflow: clip; }
+
+.frequent-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 10px 10px 0 20px;
+}
+.frequent-empty { flex: 1; min-width: 0; color: var(--muted); }
+
+/* Cells can be dropped on also where they are empty. */
+.board[data-board='frequent'] { min-height: 56px; padding-block: 8px 16px; }
+
+@media (max-width: 760px) { .frequent-bar { padding-inline: 12px 4px; } }
+
+/* Fields: text in them can be selected, unlike on the rest of the page. */
+
+.panel :is(input, textarea) { user-select: text; }
+.panel textarea {
+  display: block;
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  resize: none;
+  field-sizing: content; /* as high as its text */
+}
+.panel :is(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
+
+.panel:is([data-panel^='note:'], [data-panel^='todo:']):is(:hover, :focus-within, :has([aria-haspopup][aria-expanded='true'])) .panel-header { padding-right: 36px; }
+:root[data-dragging] .panel:is(:hover, :focus-within) .panel-header { padding-right: 10px; }
+
+/* Note */
+
+.note-text {
+  width: calc(100% - 8px);
+  min-height: 66px;
+  margin: 0 4px 4px !important;
+  padding: 4px 8px 8px;
+  border-radius: var(--radius-tile);
+  overflow-wrap: anywhere;
+}
+.note-text:focus-visible { outline-offset: -2px; }
+
+/* To-do */
+
+.todo-items { padding: 0 4px; }
+.todo-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0 4px 0 8px;
+  border-radius: var(--radius-tile);
+  transition: background-color var(--motion);
+}
+.todo-item:is(:hover, :focus-within) { background: var(--hover); }
+.todo-item input[type='checkbox'] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-block: 8px 0;
+  accent-color: var(--accent);
+}
+.todo-text {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 0 !important;
+  overflow-wrap: anywhere;
+}
+.todo-text:focus-visible { outline: none; }
+.todo-item:has(.todo-text:focus-visible) { box-shadow: inset 0 0 0 2px var(--accent); }
+.todo-item[data-done] .todo-text { color: var(--muted); text-decoration: line-through; }
+.todo-item[data-done]:is(:hover, :focus-within) .todo-text { color: var(--text); }
+.todo-delete {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 5px;
+  border-radius: 5px;
+  opacity: 0;
+}
+.todo-item:is(:hover, :focus-within) .todo-delete { opacity: 1; }
+.todo-delete:hover { background: var(--pressed); }
+
+.todo-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin: 0 4px 4px;
+  padding: 0 8px;
+  border-radius: var(--radius-tile);
+  color: var(--muted);
+}
+.todo-add input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+}
+.todo-add:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* Links */
+
+.link-form { display: grid; gap: 6px; padding: 2px 6px 8px; }
+.link-form .inline-input { width: 100%; }
+.link-form .inline-input:not(:focus) { border-color: var(--border-strong); outline: none; }
+.link-form .inline-input[aria-invalid] { border-color: var(--danger); outline-color: color-mix(in srgb, var(--danger) 30%, transparent); }
+.link-form-buttons { display: flex; justify-content: flex-end; gap: 4px; }
+.link-editing { grid-column: 1 / -1; width: 100%; }

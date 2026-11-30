@@ -5,12 +5,14 @@ import { MenuProvider } from './ContextMenu';
 import { DndProvider } from './dnd/DndProvider';
 import { Marquee } from './dnd/Marquee';
 import { SelectionProvider } from './dnd/useSelection';
+import { Frequent } from './Frequent';
 import { optimistic } from './optimistic';
 import './theme.css';
 import './shell.css';
 import './board.css';
 import './overlays.css';
 import './dnd/dnd.css';
+import './widgets.css';
 import { ToastProvider, useToast } from './Toasts';
 import { TopBar } from './TopBar';
 import { HostContext, useAppState, useHost } from './useHost';
@@ -46,6 +48,7 @@ function Shell() {
     <>
       <TopBar />
       <Marquee>
+        <Frequent workspaceId={activeWorkspaceId} />
         <Board key={activeWorkspaceId} board="tabs" workspaceId={activeWorkspaceId} />
       </Marquee>
     </>

@@ -42,7 +42,7 @@ export class DragController {
   private pressed: Source | null = null;
   private point: Point | null = null; // of the pointer; null while the keyboard drags
   private stop: Stop | null = null; // of the keyboard
-  private hover: { id: Id; timer: ReturnType<typeof setTimeout> } | null = null;
+  private hover: { over: HTMLElement; timer: ReturnType<typeof setTimeout> } | null = null;
   private refocus: Id | null = null;
   private stopFocusing: (() => void) | null = null;
   private outcome = '';
@@ -54,6 +54,7 @@ export class DragController {
     private readonly drop: (commands: Command[]) => void,
     private readonly dispatch: (command: Command) => void,
     private readonly board: () => Element | null,
+    private readonly openFrequent: () => void,
   ) {}
 
   /** A press that may become a drag: gives the element that is picked up, or null. */
@@ -196,7 +197,7 @@ export class DragController {
 
   private placeAt(point: Point, item: Dragged): Placement | null {
     const hit = document.elementFromPoint?.(point.x, point.y) ?? null;
-    this.hoverOver(item.kind === 'workspace' ? undefined : hit?.closest<HTMLElement>('[data-workspace-id]')?.dataset.workspaceId);
+    this.hoverOver(item.kind === 'workspace' ? null : hit?.closest<HTMLElement>('[data-workspace-id], [data-frequent-toggle]') ?? null);
     for (let element = hit; element; element = element.parentElement) {
       const placement = this.store.zones.get(element)?.(point, item, hit!);
       if (placement) return this.commandFor(this.host.getState(), item, placement.target) ? placement : null;
@@ -204,20 +205,23 @@ export class DragController {
     return null;
   }
 
-  private hoverOver(id: Id | undefined): void {
-    if (this.hover?.id === id) return;
+  /** Staying over a workspace's tab shows that workspace; over the Frequent button, Frequent. */
+  private hoverOver(over: HTMLElement | null): void {
+    if ((this.hover?.over ?? null) === over) return;
     if (this.hover) clearTimeout(this.hover.timer);
-    this.hover = id === undefined ? null : {
-      id,
+    this.hover = over && {
+      over,
       timer: setTimeout(() => {
-        if (this.host.getState().activeWorkspaceId !== id) this.dispatch({ type: 'selectWorkspace', id });
+        const id = over.dataset.workspaceId;
+        if (id === undefined) this.openFrequent();
+        else if (this.host.getState().activeWorkspaceId !== id) this.dispatch({ type: 'selectWorkspace', id });
       }, HOVER),
     };
   }
 
   private finish(outcome: string): void {
     this.outcome = outcome;
-    this.hoverOver(undefined);
+    this.hoverOver(null);
     this.release?.();
     this.stop = null;
     this.pressed = null;
@@ -246,6 +250,7 @@ export class DragController {
     for (const type of ['pointercancel', 'resize', 'visibilitychange']) window.addEventListener(type, cancel, options);
     window.addEventListener('keydown', (e) => { if (e.code === 'Escape') cancel(); }, options);
     window.addEventListener('scroll', update, options);
+    window.addEventListener('transitionend', (e) => { if (e.propertyName === 'grid-template-rows') update(); }, options); // Frequent has slid
     if (!at) {
       // Space held down would drop at once; Tab would leave the tile behind.
       window.addEventListener('keydown', (e) => {

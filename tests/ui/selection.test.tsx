@@ -1,6 +1,7 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppState } from '../../src/core/types';
+import { card, moveTo, pick, pointer, release, settleDrag } from './drag';
 import { addGroup, addTab, addWorkspace, baseState } from './fakeHost';
 import { inPanel, item, menuItems, renderApp, tile, tiles } from './render';
 
@@ -25,34 +26,15 @@ const selected = () => tiles().filter((id) => tile(id!).closest('li')!.dataset.s
 const ctrl = (id: string) => fireEvent.click(tile(id), { ctrlKey: true });
 const shift = (id: string) => fireEvent.click(tile(id), { shiftKey: true });
 const main = () => screen.getByRole('main');
-const pointer = { button: 0, isPrimary: true, pointerId: 1 };
 const button = (name: string) => screen.getByRole('button', { name });
-const card = () => screen.queryByTestId('drag-card');
 
-/** Presses on an element and moves beyond the 6 px. */
-async function pick(source: Element) {
-  fireEvent.pointerDown(source, { ...pointer, clientX: 10, clientY: 10 });
-  fireEvent.pointerMove(document, { ...pointer, clientX: 30, clientY: 10 });
-  await act(async () => {});
-}
-/** jsdom has no layout: what lies under the pointer is said here. */
-async function moveTo(element: Element | null) {
-  document.elementFromPoint = () => element;
-  fireEvent.pointerMove(document, { ...pointer, clientX: 40, clientY: 10 });
-  await act(async () => {});
-}
-async function release() {
-  fireEvent.pointerUp(document, { ...pointer, clientX: 40, clientY: 10 });
-  await act(async () => {});
-}
 const escape = () => act(async () => {
   fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape', code: 'Escape' });
 });
 
 afterEach(async () => {
-  delete (document as { elementFromPoint?: unknown }).elementFromPoint;
   vi.useRealTimers();
-  await new Promise((resolve) => { setTimeout(resolve, 60); }); // until the sensor stops swallowing clicks
+  await settleDrag();
 });
 
 describe('selection', () => {

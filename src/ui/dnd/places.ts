@@ -1,4 +1,4 @@
-import type { AppState, Group, Id, PanelRef } from '../../core/types';
+import type { AppState, BoardName, Group, Id, PanelRef, View, Widget } from '../../core/types';
 import { displayColumns, storedCell, visibleColumns } from '../columns';
 import { boxOf, placeOn, type Dragged, type Placement, type Resolve, type Target } from './dragStore';
 import { insertionAt, lineBeside, type Box, type Insertion, type Point } from './insertion';
@@ -7,6 +7,25 @@ const keyOf = (panel: PanelRef) => `${panel.kind}:${panel.id}`;
 const columnsOf = (board: Element) => [...board.querySelectorAll<HTMLElement>(':scope > [data-column]')];
 const panelsOf = (column: Element) => [...column.querySelectorAll<HTMLElement>(':scope > [data-panel]')];
 const tilesOf = (section: Element) => [...section.querySelectorAll<HTMLElement>('.tiles > li')];
+
+const boardOf = (element: Element) => element.closest<HTMLElement>('[data-board]')!.dataset.board as BoardName;
+
+/** Beside which tile of a section a point lies; undefined where none is shown. */
+function tileAt(layout: View['layout'], section: Element, point: Point): (Insertion & { box: Box }) | undefined {
+  const boxes = tilesOf(section).map(boxOf);
+  const found = insertionAt(layout, boxes, point);
+  return found ? { ...found, box: boxes[found.at]! } : undefined;
+}
+
+/** A place among links, like the one in a group. */
+function placeInLinks(widget: Extract<Widget, { kind: 'links' }>, section: Element, point: Point): Placement {
+  const beside = tileAt(widget.view.layout, section, point); // none when it is collapsed
+  if (!beside) return placeOn({ kind: 'links', widgetId: widget.id, index: widget.links.length }, section);
+  return {
+    target: { kind: 'links', widgetId: widget.id, index: beside.index },
+    mark: { kind: 'line', box: lineBeside(widget.view.layout, beside.box, beside.side) },
+  };
+}
 
 /** A place in a group: beside a tile, whose box is given; without one, at the end, with the section marked. */
 function placeInGroup(group: Group, section: Element, beside?: Insertion & { box: Box }): Placement {
@@ -25,9 +44,10 @@ function beside(boxes: Box[], index: number): (Insertion & { box: Box }) | undef
   return last && { index: boxes.length, at: boxes.length - 1, side: 'after', box: last };
 }
 
-/** A cell of the tab board, before the `place`-th panel drawn in a column. */
+/** A cell of a board, before the `place`-th panel drawn in a column. */
 function placeInColumn(state: AppState, column: HTMLElement, place: number, item: Dragged): Placement {
-  const board = state.workspaces[state.activeWorkspaceId]!.boards.tabs;
+  const name = boardOf(column);
+  const board = state.workspaces[state.activeWorkspaceId]!.boards[name];
   const visible = visibleColumns(board.length);
   const shown = Number(column.dataset.column);
   const drawn = panelsOf(column);
@@ -38,27 +58,29 @@ function placeInColumn(state: AppState, column: HTMLElement, place: number, item
   const { left, top, width } = boxOf(column);
   const y = next ? boxOf(next).top - 7 : previous ? boxOf(previous).top + boxOf(previous).height + 5 : top;
   return {
-    target: { kind: 'cell', board: 'tabs', ...storedCell(board, visible, shown, Math.max(0, stored)) },
+    target: { kind: 'cell', board: name, ...storedCell(board, visible, shown, Math.max(0, stored)) },
     mark: { kind: 'line', box: { left, top: y, width, height: 2 }, ...(item.kind === 'tabs' ? { label: 'New group' } : {}) },
   };
 }
 
-/** What a drop on the tab board means: tabs go into groups or, between panels, into a new one; panels go between panels. */
+/**
+ * What a drop on a board means. Tabs go into groups, among links or, between panels, into a new group; links go among
+ * links; panels go between panels. Elsewhere in Frequent it is Frequent that takes tabs.
+ */
 export function boardTarget(getState: () => AppState): Resolve {
   return (point, item, hit) => {
     const element = hit.closest('[data-board]');
-    if (!element || (item.kind !== 'tabs' && item.kind !== 'panel')) return null;
+    if (!element || item.kind === 'workspace') return null;
     const state = getState();
     const section = hit.closest<HTMLElement>('[data-panel]');
-    if (item.kind === 'tabs' && section) {
+    if (item.kind !== 'panel' && section) {
       const [kind, id] = split(section.dataset.panel!);
-      const group = kind === 'group' ? state.groups[id] : undefined;
-      if (group) {
-        const boxes = group.collapsed ? [] : tilesOf(section).map(boxOf);
-        const found = insertionAt(group.view.layout, boxes, point);
-        return placeInGroup(group, section, found ? { ...found, box: boxes[found.at]! } : undefined);
-      }
+      const widget = state.widgets[id];
+      if (kind === 'links' && widget?.kind === 'links') return placeInLinks(widget, section, point);
+      const group = kind === 'group' && item.kind === 'tabs' ? state.groups[id] : undefined;
+      if (group) return placeInGroup(group, section, tileAt(group.view.layout, section, point)); // collapsed, it shows none
     }
+    if (item.kind === 'link' || (item.kind === 'tabs' && boardOf(element) === 'frequent')) return null;
     const column = nearestColumn(element, point);
     if (!column) return null;
     const drawn = panelsOf(column);
