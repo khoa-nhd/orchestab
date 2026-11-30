@@ -96,30 +96,40 @@ function groupsInOrder(s: AppState): Group[] {
     .flatMap((ref) => (ref.kind === 'group' && s.groups[ref.id]!.kind === 'normal' ? [s.groups[ref.id]!] : []));
 }
 
-/** The app group an unknown Chrome group stands for, if there is one. */
-function findMatch(m: Merge, g: SnapGroup, tiles: Tab[]): Group | undefined {
-  const candidates = groupsInOrder(m.s).filter((c) => c.title === g.title && c.color === g.color);
-  const count = (c: Group) => tiles.filter((t) => t.groupId === c.id).length;
-  const most = Math.max(0, ...candidates.map(count));
-  if (most > 0) return candidates.find((c) => count(c) === most);
-  if (g.title === '') return undefined;
-  const here = new Set(m.groups.filter((o) => o.windowId === g.windowId).map((o) => m.bound.get(o.chromeGroupId)));
-  return candidates.find((c) => !here.has(c.id));
+interface Unbound { g: SnapGroup; pairs: Pair[]; candidates: Group[] }
+
+/** The Chrome groups that need an app group, with those of the same title and color. */
+function unboundGroups(m: Merge): Unbound[] {
+  return m.groups.flatMap((g) => {
+    const pairs = m.pairs.filter((p) => p.st.chromeGroupId === g.chromeGroupId);
+    if (m.bound.has(g.chromeGroupId) || pairs.length === 0) return [];
+    // Tabs that were here at the last sync already are only waiting to be moved out: their op has failed.
+    const leaving = pairs.every(({ st, t }) => m.mem.membership[st.chromeTabId] === g.chromeGroupId
+      && (!m.appWins || m.s.groups[t.groupId]!.kind === 'normal'));
+    if (leaving) return [];
+    return [{ g, pairs, candidates: groupsInOrder(m.s).filter((c) => c.title === g.title && c.color === g.color) }];
+  });
 }
 
 /** Binds every Chrome group that is not bound yet, making an app group for it when there is none. */
 function bindNew(m: Merge, ctx: Ctx): void {
-  for (const g of m.groups) {
+  const unbound = unboundGroups(m);
+  for (const { g, pairs, candidates } of unbound) {
+    const count = (c: Group) => pairs.filter((p) => p.t.groupId === c.id).length;
+    const most = Math.max(0, ...candidates.map(count));
+    const match = most > 0 ? candidates.find((c) => count(c) === most) : undefined;
+    if (match) m.bound.set(g.chromeGroupId, match.id);
+  }
+  for (const { g, pairs, candidates } of unbound) {
     if (m.bound.has(g.chromeGroupId)) continue;
-    const tiles = m.pairs.filter((p) => p.st.chromeGroupId === g.chromeGroupId).map((p) => p.t);
-    if (tiles.length === 0) continue;
-    const match = findMatch(m, g, tiles);
+    const here = new Set(m.groups.filter((o) => o.windowId === g.windowId).map((o) => m.bound.get(o.chromeGroupId)));
+    const match = g.title === '' ? undefined : candidates.find((c) => !here.has(c.id));
     if (match) {
       m.bound.set(g.chromeGroupId, match.id);
       continue;
     }
     // When the app wins, tabs of normal groups leave again: only Ungrouped ones make it a group of its own.
-    if (m.appWins && tiles.every((t) => m.s.groups[t.groupId]!.kind === 'normal')) continue;
+    if (m.appWins && pairs.every((p) => m.s.groups[p.t.groupId]!.kind === 'normal')) continue;
     const before = new Set(Object.keys(m.s.groups));
     createGroup(m.s, { type: 'createGroup', workspaceId: m.s.activeWorkspaceId, title: g.title, color: g.color }, ctx);
     m.bound.set(g.chromeGroupId, Object.keys(m.s.groups).find((id) => !before.has(id))!);
@@ -141,7 +151,10 @@ function chromeChoice(m: Merge, { st, t }: Pair): Id | undefined {
   const target = appGroup(m, st.chromeGroupId);
   if (!target) return undefined;
   if (m.appWins) return tileGroup.kind === 'ungrouped' ? target.id : undefined;
-  return was === undefined || m.mem.bindings[was]?.groupId !== target.id ? target.id : undefined;
+  if (was === undefined) return target.id;
+  // A group it was in without a binding is one the app wanted it out of; else Chrome moved it only if the app group differs.
+  const unchanged = was === st.chromeGroupId || m.mem.bindings[was]?.groupId === target.id;
+  return unchanged ? undefined : target.id;
 }
 
 /** Moves tiles after Chrome. Returns the tabs whose place in their group is Chrome's to say. */

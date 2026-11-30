@@ -210,6 +210,19 @@ describe('binding and adoption', () => {
     expect(tiles(active, 'g3')).toEqual(['t1', 't2', 't3']);
   });
 
+  it('a title match never takes the app group whose tabs sit in another Chrome group', () => {
+    for (const [holder, other] of [[11, 12], [12, 11]] as const) {
+      const w = cycle({
+        state: stateWith(tab('t1', 'g1'), tab('t2', 'u1')), mem: emptyMemory,
+        snap: snapOf([[1, 1, holder], [2, 1, other]], [[11, 1, 'Work', 'blue'], [12, 1, 'Work', 'blue']]),
+      });
+      expect(tiles(w, 'g1')).toEqual(['t1']);
+      expect(w.mem.bindings[holder]!.groupId).toBe('g1');
+      expect(newGroups(w)).toMatchObject([{ id: w.mem.bindings[other]!.groupId, title: 'Work', tabIds: ['t2'] }]);
+      expect(w.ops).toEqual([]);
+    }
+  });
+
   it('an empty title binds only through the tabs it contains', () => {
     const untitled = (t: Tab) => {
       const s = stateWith(t);
@@ -561,6 +574,38 @@ describe('options', () => {
   });
 });
 
+describe('a create op after appWins that did not take effect', () => {
+  const failed = (): World => {
+    const w = { state: stateWith(tab('t1', 'g1')), mem: emptyMemory, snap: snapOf([[1, 1, 11], [2, 1]], [[11, 1, 'Old', 'pink']]) };
+    const r = merge(w, { appWins: true });
+    expect(r.mem.membership).toEqual({ 1: 11 });
+    return { ...w, state: structuredClone(r.state), mem: r.mem };
+  };
+  const create: SyncOp = { type: 'group', chromeTabIds: [1], windowId: 1, groupId: 'g1' };
+
+  it('is emitted again and the app grouping is kept', () => {
+    for (const opts of [{}, { appWins: true }]) expect(merge(failed(), opts)).toMatchObject({ ops: [create], unchanged: true });
+    settle(failed());
+  });
+
+  it('is not given up when Chrome gives the old group the name of an app group', () => {
+    const w = inChrome(failed(), (c) => Object.assign(c.groupInfo(11), { title: 'Play', color: 'red' }));
+    expect(merge(w)).toMatchObject({ ops: [create], unchanged: true });
+  });
+
+  it('becomes an ungroup when the app has moved the tile to Ungrouped', () => {
+    const w = inApp(failed(), { type: 'moveTabs', tabIds: ['t1'], groupId: 'u1', index: 0 });
+    expect(merge(w)).toMatchObject({ ops: [{ type: 'ungroup', chromeTabIds: [1] }], unchanged: true });
+  });
+
+  it('stays with the app for the remembered tab when another tab joins the old group in Chrome', () => {
+    const w = cycle(inChrome(withNew(failed(), tab('t3', 'u1')), (c) => c.group([3], 11)));
+    expect(tiles(w, 'g1')).toEqual(['t1']);
+    expect(newGroups(w)).toMatchObject([{ title: 'Old', tabIds: ['t3'] }]);
+    expect(w.ops).toEqual([create]);
+  });
+});
+
 it('recordCreated fills in the ids of a created group', () => {
   const mem = recordCreated(deepFreeze({ bindings: {}, membership: { 1: -1, 3: -1 }, order: {}, windows: {} }), 'g1', 7, 50, [1, 2], 'Work', 'blue');
   expect(mem).toMatchObject({
@@ -686,13 +731,28 @@ class Sim {
     }
   }
 
+  /** As if every op had failed: creates are retried for the same tiles, and everything still settles. */
+  mergeTwiceWithoutOps(start: World, opts: Opts): void {
+    const one = merge(start, opts);
+    const two = merge({ ...start, state: one.state, mem: one.mem });
+    const creates = one.ops.filter((o) => o.type === 'group' && o.chromeGroupId === undefined);
+    for (const t of Object.values(one.state.tabs)) {
+      const retried = creates.some((o) => o.type === 'group' && o.chromeTabIds.includes(t.chromeTabId!));
+      if (retried) expect(two.state.tabs[t.id]!.groupId).toBe(t.groupId);
+    }
+    if (creates.length === one.ops.length) expect(two).toMatchObject({ ops: one.ops, unchanged: true });
+    expectInSync(settle({ ...start, state: two.state, mem: two.mem }));
+  }
+
   sync(): void {
     const before = this.chrome.snapshot();
     const info = { closedByUser: this.closed, replaced: [], startup: false };
     const { state } = ingest(this.state, before, info, ctx);
     const opts: Opts = { workspaceChanged: this.workspaceChanged, appWins: this.r() < 0.05 };
     const forgotten = this.r() < (opts.appWins ? 0.7 : 0.05);
-    const w = settle({ state, snap: before, mem: forgotten ? emptyMemory : this.mem }, opts);
+    const start = { state, snap: before, mem: forgotten ? emptyMemory : this.mem };
+    this.mergeTwiceWithoutOps(start, opts);
+    const w = settle(start, opts);
     expectInSync(w);
     const places = (s: Snapshot) => s.tabs.map((t) => `${t.chromeTabId}@${t.windowId}${t.pinned ? ' pinned' : ''}`).sort();
     expect(places(w.snap)).toEqual(places(before));
