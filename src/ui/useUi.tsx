@@ -16,6 +16,8 @@ export interface Ui {
   requestDelete: (target: DeleteTarget) => void;
 }
 
+const GROUP_WAIT = 3_000; // a group that appears later is not the one that was asked for
+
 const UiContext = createContext<Ui | null>(null);
 
 export function useUi(): Ui {
@@ -32,19 +34,21 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [renamingGroupId, setRenamingGroupId] = useState<Id | null>(null);
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
-  const before = useRef<Set<Id> | null>(null); // the groups there were when one was asked for
+  const asked = useRef<{ known: Set<Id>; until: number } | null>(null); // the groups there were when one was asked for
 
   // The engine names the new group: it is the one that was not there before.
   useEffect(() => host.subscribe(() => {
-    const known = before.current;
-    const created = known && Object.keys(host.getState().groups).find((id) => !known.has(id));
+    if (!asked.current) return;
+    const { known, until } = asked.current;
+    const created = Object.keys(host.getState().groups).find((id) => !known.has(id));
     if (!created) return;
-    before.current = null;
+    asked.current = null;
+    if (Date.now() > until) return;
     setRenamingGroupId(created);
   }), [host]);
 
   const createGroup = useCallback((workspaceId: Id, tabIds?: Id[]) => {
-    before.current = new Set(Object.keys(host.getState().groups));
+    asked.current = { known: new Set(Object.keys(host.getState().groups)), until: Date.now() + GROUP_WAIT };
     dispatch({ type: 'createGroup', workspaceId, ...(tabIds ? { tabIds } : {}) });
   }, [host, dispatch]);
 

@@ -42,7 +42,9 @@
 
 html {
   background: var(--bg);
-  scrollbar-gutter: stable;
+  overflow-y: scroll; /* the width stays when the content grows; the track itself is not drawn */
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
 }
 
 body {

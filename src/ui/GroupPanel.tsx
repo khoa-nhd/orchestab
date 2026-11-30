@@ -44,7 +44,7 @@ function Panel({ group, tabs }: { group: Group; tabs: Tab[] }) {
       )}
       aside={(
         <>
-          <span className="panel-count" aria-label={`${tabs.length} ${tabs.length === 1 ? 'tab' : 'tabs'}`}>{tabs.length}</span>
+          <span className="panel-count" title={`${tabs.length} ${tabs.length === 1 ? 'tab' : 'tabs'}`}>{tabs.length}</span>
           {group.neverSleep && host.capabilities.sleep && (
             <span className="tile-mark" role="img" aria-label="Never sleeps" title="Never sleeps"><Coffee size={12} /></span>
           )}
