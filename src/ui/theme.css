@@ -1,0 +1,144 @@
+/* Tokens and the bare document. Each color is light-dark(light, dark); the theme picks the side through color-scheme. */
+@import '@fontsource-variable/inter/wght.css';
+
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f7f7f8, #0b0c0f);
+  --panel: light-dark(#ffffff, #131519);
+  --raised: light-dark(#f1f1f3, #1a1d23);
+  --overlay: light-dark(#ffffff, #1a1d23);
+  --border: light-dark(rgba(0, 0, 0, .08), rgba(255, 255, 255, .08));
+  --border-strong: light-dark(rgba(0, 0, 0, .14), rgba(255, 255, 255, .14));
+  --text: light-dark(#17181c, #eceef2);
+  --muted: light-dark(#6a6f7a, #8b909c);
+  --danger: light-dark(#c4292f, #ff7b7b);
+  --accent: #7c8cff;
+  --hover: light-dark(rgba(0, 0, 0, .045), rgba(255, 255, 255, .06));
+  --pressed: light-dark(rgba(0, 0, 0, .08), rgba(255, 255, 255, .1));
+  --shadow: 0 1px 2px light-dark(rgba(0, 0, 0, .06), rgba(0, 0, 0, .3)), 0 12px 32px light-dark(rgba(0, 0, 0, .14), rgba(0, 0, 0, .5));
+  --radius-panel: 10px;
+  --radius-tile: 7px;
+  --motion: 140ms cubic-bezier(.2, .8, .2, 1);
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+
+/* Chrome's own nine, in its light and dark versions. */
+[data-color='grey'] { --group: light-dark(#5f6368, #bdc1c6); }
+[data-color='blue'] { --group: light-dark(#1a73e8, #8ab4f8); }
+[data-color='red'] { --group: light-dark(#d93025, #f28b82); }
+[data-color='yellow'] { --group: light-dark(#e69800, #fdd663); }
+[data-color='green'] { --group: light-dark(#188038, #81c995); }
+[data-color='pink'] { --group: light-dark(#d01884, #ff8bcb); }
+[data-color='purple'] { --group: light-dark(#9334e6, #c58af9); }
+[data-color='cyan'] { --group: light-dark(#007b83, #78d9ec); }
+[data-color='orange'] { --group: light-dark(#e8710a, #fcad70); }
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  background: var(--bg);
+  scrollbar-gutter: stable;
+}
+
+body {
+  margin: 0;
+  color: var(--text);
+  font: 400 13px/18px 'Inter Variable', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, p, ul { margin: 0; padding: 0; }
+ul { list-style: none; }
+
+button, input {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: default;
+  user-select: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+svg { flex: none; stroke-width: 1.75; }
+
+.spacer { flex: 1; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--group);
+}
+
+.icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-tile);
+  color: var(--muted);
+  transition: background-color var(--motion), color var(--motion);
+}
+.icon-button:hover { background: var(--hover); color: var(--text); }
+.icon-button:active, .icon-button[aria-expanded='true']:not(.panel-toggle) { background: var(--pressed); color: var(--text); }
+
+.button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-tile);
+  font-weight: 500;
+  transition: background-color var(--motion), color var(--motion);
+}
+.button:hover { background: var(--hover); }
+.button:active { background: var(--pressed); }
+.button.quiet { border-color: transparent; color: var(--muted); }
+.button.quiet:hover, .button.quiet[aria-expanded='true'] { color: var(--text); }
+.button.quiet[aria-expanded='true'] { background: var(--pressed); }
+.button.primary { border-color: transparent; background: var(--text); color: var(--bg); }
+.button.primary:hover { background: color-mix(in srgb, var(--text) 88%, var(--bg)); }
+.button.danger { color: var(--danger); }
+
+.inline-input {
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-tile);
+  outline: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  outline-offset: 0;
+  background: var(--bg);
+}
+.inline-input::placeholder { color: var(--muted); opacity: 1; }

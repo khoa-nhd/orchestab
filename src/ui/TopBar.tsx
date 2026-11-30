@@ -1,0 +1,48 @@
+import { ChevronsDownUp, ChevronsUpDown, FolderPlus, Search, Settings, Star } from 'lucide-react';
+import { Clock } from './Clock';
+import { useAppState, useDispatch } from './useHost';
+import { useUi } from './useUi';
+import { WorkspaceTabs } from './WorkspaceTabs';
+
+export function TopBar() {
+  const state = useAppState();
+  const dispatch = useDispatch();
+  const ui = useUi();
+  const { activeWorkspaceId: workspaceId, settings: { clock } } = state;
+  const panels = state.workspaces[workspaceId]!.boards.tabs.flat();
+  const allCollapsed = panels.every((p) => (p.kind === 'group' ? state.groups[p.id] : state.widgets[p.id])?.collapsed);
+  const collapse = allCollapsed ? 'Expand all' : 'Collapse all';
+  return (
+    <header className="topbar">
+      <h1 className="wordmark">Orchestab</h1>
+      <WorkspaceTabs />
+      <button
+        className="search-button" aria-label="Search" aria-haspopup="dialog" aria-expanded={ui.paletteOpen}
+        onClick={() => ui.setPaletteOpen(!ui.paletteOpen)}
+      >
+        <Search size={14} /><span>Search</span>
+      </button>
+      <button className="button quiet" aria-label="Frequent" aria-expanded={ui.frequentOpen} onClick={() => ui.setFrequentOpen(!ui.frequentOpen)}>
+        <Star size={14} /><span>Frequent</span>
+      </button>
+      <div className="topbar-tools">
+        <button className="icon-button" aria-label="New group" title="New group" onClick={() => ui.createGroup(workspaceId)}>
+          <FolderPlus size={16} />
+        </button>
+        <button
+          className="icon-button" aria-label={collapse} title={collapse}
+          onClick={() => dispatch({ type: 'setAllCollapsed', workspaceId, board: 'tabs', collapsed: !allCollapsed })}
+        >
+          {allCollapsed ? <ChevronsUpDown size={16} /> : <ChevronsDownUp size={16} />}
+        </button>
+        <button
+          className="icon-button" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-expanded={ui.settingsOpen}
+          onClick={() => ui.setSettingsOpen(!ui.settingsOpen)}
+        >
+          <Settings size={16} />
+        </button>
+      </div>
+      {clock !== 'off' && <Clock format={clock} />}
+    </header>
+  );
+}

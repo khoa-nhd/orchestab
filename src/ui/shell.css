@@ -1,0 +1,93 @@
+.topbar {
+  position: sticky;
+  z-index: 10;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.wordmark {
+  flex: none;
+  margin-right: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+
+.workspaces {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* The strip is padded so that focus rings are not cut off. */
+.workspace-strip {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.workspace { position: relative; flex: none; }
+
+.workspace-tab {
+  display: block;
+  max-width: 180px;
+  height: 28px;
+  padding: 0 10px;
+  overflow: hidden;
+  border-radius: var(--radius-tile);
+  color: var(--muted);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background-color var(--motion), color var(--motion);
+}
+.workspace-tab:hover { background: var(--hover); color: var(--text); }
+.workspace-tab[aria-current] { background: var(--pressed); color: var(--text); }
+
+.workspace[data-renaming] { min-width: 120px; }
+.workspace[data-renaming] .workspace-tab { opacity: 0; }
+.workspace-input { position: absolute; inset: 0; width: 100%; font-weight: 500; }
+.workspace-input.new { position: static; flex: none; width: 140px; }
+
+.search-button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  width: clamp(120px, 18vw, 260px);
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-tile);
+  background: var(--panel);
+  color: var(--muted);
+  transition: border-color var(--motion), color var(--motion);
+}
+.search-button:hover, .search-button[aria-expanded='true'] { border-color: light-dark(rgba(0, 0, 0, .24), rgba(255, 255, 255, .24)); color: var(--text); }
+
+.topbar-tools { display: flex; flex: none; gap: 2px; }
+
+.clock {
+  flex: none;
+  min-width: 44px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+@media (max-width: 760px) {
+  .topbar { gap: 4px; padding: 0 12px; }
+  .search-button { width: 32px; padding: 0; justify-content: center; }
+  .search-button span, .button.quiet span { display: none; }
+}

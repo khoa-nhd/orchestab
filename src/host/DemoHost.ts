@@ -1,0 +1,66 @@
+import { apply } from '../core/apply';
+import { createInitialState } from '../core/defaults';
+import type { AppState, Command, Ctx, GroupColor, View } from '../core/types';
+import type { Host } from './Host';
+
+const newId = () => crypto.randomUUID();
+
+const GROUPS: { title: string; color: GroupColor; view: View; sites: [title: string, host: string][] }[] = [
+  {
+    title: 'Product', color: 'blue', view: { layout: 'list', size: 'M' },
+    sites: [['Roadmap Q1', 'linear.app'], ['Design review', 'figma.com'], ['Biên bản họp tuần', 'docs.google.com'], ['', 'github.com']],
+  },
+  { title: 'Reading', color: 'orange', view: { layout: 'list', size: 'L' }, sites: [['Hacker News', 'news.ycombinator.com'], ['Đọc chậm', 'spiderum.com']] },
+  { title: 'Tools', color: 'green', view: { layout: 'grid', size: 'M' }, sites: [['Gmail', 'mail.google.com'], ['Calendar', 'calendar.google.com'], ['Notion', 'notion.so']] },
+  { title: 'Docs', color: 'purple', view: { layout: 'text', size: 'M' }, sites: [['React reference', 'react.dev'], ['MDN Web Docs', 'developer.mozilla.org']] },
+  { title: 'Music', color: 'pink', view: { layout: 'icon', size: 'M' }, sites: [['Focus mix', 'youtube.com'], ['Spotify', 'open.spotify.com']] },
+];
+
+/** Keeps everything in memory, for `npm run dev` in an ordinary tab. Not part of any build. */
+export class DemoHost implements Host {
+  readonly capabilities = { sleep: true, liveTabs: true, chromeGroups: true, newTabOverride: true };
+  readonly mode = 'app';
+  readonly ready = Promise.resolve();
+  readonly currentWindowId = 1;
+  private state: AppState;
+  private readonly listeners = new Set<() => void>();
+
+  constructor() {
+    this.state = createInitialState(this.ctx());
+    for (const { title, color, view, sites } of GROUPS) {
+      const workspaceId = this.state.activeWorkspaceId;
+      this.run({ type: 'createGroup', workspaceId, title, color });
+      const group = Object.values(this.state.groups).find((g) => g.title === title)!;
+      this.run({ type: 'updateGroup', id: group.id, patch: { view } });
+      for (const [, host] of sites) this.run({ type: 'openUrl', url: `https://${host}/`, groupId: group.id });
+      this.state.groups[group.id]!.tabIds.forEach((id, i) => {
+        Object.assign(this.state.tabs[id]!, { title: sites[i]![0], windowId: i === 2 ? 2 : 1, status: i % 3 === 1 ? 'ghost' : 'open' });
+      });
+    }
+  }
+
+  getState = (): AppState => this.state;
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+
+  async dispatch(command: Command): Promise<{ notices: string[] }> {
+    const notices = this.run(command);
+    for (const listener of [...this.listeners]) listener();
+    return { notices };
+  }
+
+  faviconUrl = (url: string): string => `${new URL(url).origin}/favicon.ico`;
+
+  private ctx(): Ctx {
+    return { now: Date.now(), newId };
+  }
+
+  private run(command: Command): string[] {
+    const { state, effects } = apply(this.state, command, this.ctx());
+    this.state = state;
+    return effects.flatMap((e) => (e.type === 'notice' ? [e.message] : []));
+  }
+}

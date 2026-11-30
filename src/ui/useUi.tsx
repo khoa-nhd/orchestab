@@ -1,0 +1,76 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Id } from '../core/types';
+import { DeleteDialog, type DeleteTarget } from './DeleteDialog';
+import { useDispatch, useHost } from './useHost';
+
+/** What the page shows beyond the state, for as long as the page lives. */
+export interface Ui {
+  frequentOpen: boolean; setFrequentOpen: (open: boolean) => void;
+  settingsOpen: boolean; setSettingsOpen: (open: boolean) => void;
+  paletteOpen: boolean; setPaletteOpen: (open: boolean) => void;
+  /** The group whose name is being edited. */
+  renamingGroupId: Id | null; setRenamingGroupId: (id: Id | null) => void;
+  /** Adds a group to the workspace, with these tabs, and edits its name. */
+  createGroup: (workspaceId: Id, tabIds?: Id[]) => void;
+  /** Deletes what holds no tabs, else asks what becomes of them. */
+  requestDelete: (target: DeleteTarget) => void;
+}
+
+const UiContext = createContext<Ui | null>(null);
+
+export function useUi(): Ui {
+  const ui = useContext(UiContext);
+  if (!ui) throw new Error('No UI context');
+  return ui;
+}
+
+export function UiProvider({ children }: { children: ReactNode }) {
+  const host = useHost();
+  const dispatch = useDispatch();
+  const [frequentOpen, setFrequentOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [renamingGroupId, setRenamingGroupId] = useState<Id | null>(null);
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
+  const before = useRef<Set<Id> | null>(null); // the groups there were when one was asked for
+
+  // The engine names the new group: it is the one that was not there before.
+  useEffect(() => host.subscribe(() => {
+    const known = before.current;
+    const created = known && Object.keys(host.getState().groups).find((id) => !known.has(id));
+    if (!created) return;
+    before.current = null;
+    setRenamingGroupId(created);
+  }), [host]);
+
+  const createGroup = useCallback((workspaceId: Id, tabIds?: Id[]) => {
+    before.current = new Set(Object.keys(host.getState().groups));
+    dispatch({ type: 'createGroup', workspaceId, ...(tabIds ? { tabIds } : {}) });
+  }, [host, dispatch]);
+
+  const requestDelete = useCallback((target: DeleteTarget) => {
+    const { groups, workspaces } = host.getState();
+    if (target.kind === 'group') {
+      if (groups[target.id]?.tabIds.length) setDeleting(target);
+      else dispatch({ type: 'deleteGroup', id: target.id, mode: 'dissolve' });
+      return;
+    }
+    const holdsTabs = (workspaces[target.id]?.inactiveTabIds.length ?? 0) > 0
+      || Object.values(groups).some((g) => g.workspaceId === target.id && g.tabIds.length > 0);
+    if (holdsTabs) setDeleting(target);
+    else dispatch({ type: 'deleteWorkspace', id: target.id, mode: 'dissolve' });
+  }, [host, dispatch]);
+  const stopDeleting = useCallback(() => setDeleting(null), []);
+
+  const ui = useMemo<Ui>(() => ({
+    frequentOpen, setFrequentOpen, settingsOpen, setSettingsOpen, paletteOpen, setPaletteOpen,
+    renamingGroupId, setRenamingGroupId, createGroup, requestDelete,
+  }), [frequentOpen, settingsOpen, paletteOpen, renamingGroupId, createGroup, requestDelete]);
+
+  return (
+    <UiContext value={ui}>
+      {children}
+      {deleting && <DeleteDialog target={deleting} onClose={stopDeleting} />}
+    </UiContext>
+  );
+}
