@@ -40,7 +40,7 @@ export function beginSession(state: AppState): AppState {
 }
 
 /** Every tab that is not inactive, in workspace, board and tab order. */
-function tabsInOrder(s: AppState): Tab[] {
+export function tabsInOrder(s: AppState): Tab[] {
   return s.workspaceOrder
     .flatMap((id) => s.workspaces[id]!.boards.tabs.flat())
     .flatMap((ref) => (ref.kind === 'group' ? s.groups[ref.id]!.tabIds : []))
