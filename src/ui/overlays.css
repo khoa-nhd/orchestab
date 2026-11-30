@@ -55,6 +55,7 @@
 }
 .dialog {
   width: min(400px, 100%);
+  outline: none;
   padding: 20px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-panel);

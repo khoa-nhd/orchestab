@@ -19,7 +19,12 @@ function useVisibleColumns(columns: number): number {
 function renderPanel(state: AppState, panel: PanelRef) {
   const group = panel.kind === 'group' && state.groups[panel.id];
   if (!group) return null;
-  return <GroupPanel key={group.id} group={group} tabs={group.tabIds.map((id) => state.tabs[id]!)} />;
+  return (
+    <GroupPanel
+      key={group.id} group={group} tabs={group.tabIds.map((id) => state.tabs[id]!)}
+      exemptDomains={state.settings.neverSleepDomains}
+    />
+  );
 }
 
 export function Board({ board, workspaceId }: { board: BoardName; workspaceId: Id }) {

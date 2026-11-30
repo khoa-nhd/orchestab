@@ -55,15 +55,16 @@ export function DeleteDialog({ target, onClose }: { target: DeleteTarget; onClos
       onClose();
     } else if (e.key === 'Tab') {
       const buttons = [...dialog.current!.querySelectorAll('button')];
-      const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      const at = buttons.indexOf(document.activeElement as HTMLButtonElement); // -1: the dialog itself, after a click on its text
       e.preventDefault();
+      if (at < 0) return buttons.at(e.shiftKey ? -1 : 0)!.focus();
       buttons[(at + (e.shiftKey ? -1 : 1) + buttons.length) % buttons.length]!.focus();
     }
   };
   return createPortal(
     <div className="backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div
-        ref={dialog} className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={textId}
+        ref={dialog} className="dialog" role="dialog" tabIndex={-1} aria-modal="true" aria-labelledby={titleId} aria-describedby={textId}
         onKeyDown={onKeyDown}
       >
         <p id={titleId} className="dialog-title">{`Delete “${about.name}”?`}</p>

@@ -75,8 +75,8 @@
   transition: opacity var(--motion);
 }
 .panel-actions .icon-button { width: 26px; height: 26px; }
-.panel:hover .panel-actions, .panel:focus-within .panel-actions { opacity: 1; }
-.panel:hover .panel-header, .panel:focus-within .panel-header { padding-right: 88px; }
+.panel:is(:hover, :focus-within, :has([aria-haspopup][aria-expanded='true'])) .panel-actions { opacity: 1; }
+.panel:is(:hover, :focus-within, :has([aria-haspopup][aria-expanded='true'])) .panel-header { padding-right: 88px; }
 .panel-header:has(.panel-rename) .panel-actions, .panel-header:has(.panel-rename) .panel-count { display: none; }
 .panel .panel-header:has(.panel-rename) { padding-right: 10px; }
 

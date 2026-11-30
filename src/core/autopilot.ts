@@ -13,16 +13,21 @@ function hostOf(url: string): string | undefined {
   }
 }
 
+/** True when the site, or one it is part of, is in the list. */
+export function isExemptDomain(domains: string[], url: string): boolean {
+  const host = hostOf(url);
+  if (host === undefined) return false;
+  return domains.some((entry) => {
+    const d = entry.trim().toLowerCase();
+    return d !== '' && (host === d || host.endsWith(`.${d}`));
+  });
+}
+
 /** True when a tab must be left alone by the autopilot (sleep and Inactive alike). */
 export function isExempt(state: AppState, tab: Tab): boolean {
   if (tab.audible || tab.pinned || tab.dirty || tab.neverSleep) return true;
   if (state.groups[tab.groupId]?.neverSleep) return true;
-  const host = hostOf(tab.url);
-  if (host === undefined) return false;
-  return state.settings.neverSleepDomains.some((entry) => {
-    const d = entry.trim().toLowerCase();
-    return d !== '' && (host === d || host.endsWith(`.${d}`));
-  });
+  return isExemptDomain(state.settings.neverSleepDomains, tab.url);
 }
 
 /** Which tabs to sleep and which to move to Inactive now. A tab due for both is only in inactiveIds. */

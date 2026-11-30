@@ -10,14 +10,19 @@ import { tileItems } from './tileMenu';
 import { useDispatch, useHost } from './useHost';
 import type { Ui } from './useUi';
 
-interface Props { tab: Tab; layout: View['layout']; size: View['size']; createGroup: Ui['createGroup'] }
+interface Props {
+  tab: Tab;
+  /** Through its site: the tab's own switch is in the tab. */
+  exemptDomain: boolean;
+  layout: View['layout']; size: View['size']; createGroup: Ui['createGroup'];
+}
 
-function marks(tab: Tab, host: Host): { icon: LucideIcon; label: string }[] {
+function marks(tab: Tab, exemptDomain: boolean, host: Host): { icon: LucideIcon; label: string }[] {
   const { currentWindowId, capabilities } = host;
   const elsewhere = capabilities.liveTabs && currentWindowId !== undefined && tab.windowId !== undefined && tab.windowId !== currentWindowId;
   return [
     ...(tab.audible && capabilities.liveTabs ? [{ icon: Volume2, label: 'Playing audio' }] : []),
-    ...(tab.neverSleep && capabilities.sleep ? [{ icon: Coffee, label: 'Never sleeps' }] : []),
+    ...((tab.neverSleep || exemptDomain) && capabilities.sleep ? [{ icon: Coffee, label: 'Never sleeps' }] : []),
     ...(elsewhere ? [{ icon: AppWindow, label: 'In another window' }] : []),
     ...(tab.status === 'asleep' || tab.status === 'ghost' ? [{ icon: Moon, label: 'Sleeping' }] : []),
   ];
@@ -29,17 +34,17 @@ function neighbour(tile: HTMLElement): HTMLElement | null | undefined {
   return (li?.nextElementSibling ?? li?.previousElementSibling)?.querySelector<HTMLElement>('[data-tab-id]');
 }
 
-function Tile({ tab, layout, size, createGroup }: Props) {
+function Tile({ tab, exemptDomain, layout, size, createGroup }: Props) {
   const host = useHost();
   const dispatch = useDispatch();
   const openMenu = useMenu();
   const title = tabTitle(tab);
   const isCurrent = tab.active && tab.windowId !== undefined && tab.windowId === host.currentWindowId;
-  const icons = marks(tab, host);
+  const icons = marks(tab, exemptDomain, host);
   const close = () => dispatch({ type: 'closeTabs', tabIds: [tab.id] });
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-    if (e.key !== 'Delete') return;
+    if (e.key !== 'Delete' || e.repeat) return; // held down, it would go through the whole panel
     neighbour(e.currentTarget)?.focus();
     close();
   };
@@ -80,5 +85,5 @@ function Tile({ tab, layout, size, createGroup }: Props) {
 
 /** Compared by value: the state is parsed anew on every change, and most tabs did not change. */
 export const TabTile = memo(Tile, (a, b) => (
-  a.layout === b.layout && a.size === b.size && a.createGroup === b.createGroup && sameValue(a.tab, b.tab)
+  a.exemptDomain === b.exemptDomain && a.layout === b.layout && a.size === b.size && a.createGroup === b.createGroup && sameValue(a.tab, b.tab)
 ));

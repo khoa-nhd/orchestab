@@ -59,6 +59,34 @@ test('menus, renaming and the + field with a real layout and focus', async ({ br
   await expect(section.getByText('This group is empty.')).toBeVisible();
 });
 
+test('the way into a submenu may cross other items, and panel buttons stay while their menu is open', async ({ browser_: b, site }) => {
+  await open(b, site, 'one');
+  const app = await b.openApp();
+  await dispatch(app, { type: 'createGroup', workspaceId: (await b.state())!.activeWorkspaceId, title: 'Target' });
+  await expect(app.getByRole('heading', { name: 'Target' })).toBeVisible();
+  await tile(app, 'one').click({ button: 'right' });
+  const centre = async (name: string) => {
+    const box = (await app.getByRole('menuitem', { name, exact: true }).boundingBox())!;
+    return [box.x + box.width / 2, box.y + box.height / 2] as const;
+  };
+  await app.getByRole('menuitem', { name: 'Move to', exact: true }).hover();
+  const target = await centre('New group');
+  await app.mouse.move(...await centre('Move to Inactive'), { steps: 3 });
+  await app.mouse.move(...target, { steps: 4 });
+  await app.waitForTimeout(500);
+  await expect(app.getByRole('menuitem', { name: 'New group' })).toBeFocused();
+  await app.keyboard.press('ArrowLeft');
+  await expect(app.getByRole('menuitem', { name: 'Move to', exact: true })).toBeFocused();
+  await app.keyboard.press('Escape');
+
+  const actions = app.locator('section', { has: app.getByRole('heading', { name: 'Target' }) }).locator('.panel-actions');
+  await app.getByRole('button', { name: 'Options of Target' }).click();
+  await app.mouse.move(700, 500);
+  await app.waitForTimeout(400); // longer than the fade
+  await expect(actions).toHaveCSS('opacity', '1');
+  await app.keyboard.press('Escape');
+});
+
 test('menus stay on the screen, and twenty workspaces do not widen the page', async ({ browser_: b, site }) => {
   await open(b, site, 'one');
   const app = await b.openApp();

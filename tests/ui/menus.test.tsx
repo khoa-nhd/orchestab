@@ -1,7 +1,9 @@
-import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { addGroup, addTab, addWorkspace, baseState, type FakeHost } from './fakeHost';
 import { inPanel, item, menuItems, renderApp, tile } from './render';
+
+afterEach(() => { vi.useRealTimers(); });
 
 function state() {
   const s = baseState();
@@ -191,6 +193,40 @@ describe('menu keyboard', () => {
     expect(document.activeElement).toBe(inPanel('Work').getByRole('button', { name: 'Options of Work' }));
   });
 
+  it('a submenu stays open when the pointer reaches it across another item, and gives its focus back', () => {
+    vi.useFakeTimers();
+    open();
+    const go = (from: Element, to: Element) => {
+      fireEvent.pointerOut(from, { relatedTarget: to });
+      fireEvent.pointerOver(to, { relatedTarget: from });
+    };
+    fireEvent.contextMenu(tile('t1'));
+    go(document.body, item('Move to'));
+    go(item('Move to'), item('Move to Inactive'));
+    act(() => { vi.advanceTimersByTime(100); });
+    go(item('Move to Inactive'), item('Side'));
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(document.activeElement).toBe(item('Side'));
+    go(item('Side'), item('Close'));
+    act(() => { item('Side').focus(); }); // the keyboard is still at work in there
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(screen.getAllByRole('menu')).toHaveLength(1);
+    expect(document.activeElement).toBe(item('Move to'));
+  });
+
+  it('its button says so while it is open', async () => {
+    const { user } = open();
+    const button = () => inPanel('Work').getByRole('button', { name: 'Options of Work' });
+    const expanded = () => document.querySelectorAll('[aria-haspopup="menu"][aria-expanded="true"]');
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+    for (const name of ['Options of Work', 'View of Work', 'Color of Work']) {
+      await user.click(inPanel('Work').getByRole('button', { name }));
+      expect([...expanded()].map((b) => b.getAttribute('aria-label'))).toEqual([name]);
+    }
+    await user.keyboard('{Escape}');
+    expect(expanded()).toHaveLength(0);
+  });
+
   it('a click elsewhere closes it without an action', async () => {
     const { host, user, groupMenu } = open();
     await groupMenu('Work');
@@ -248,6 +284,24 @@ describe('deleting', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(inPanel('Work').getByRole('button', { name: 'Options of Work' }));
+    expect(host.sent).toEqual([]);
+  });
+
+  it('a click on its text leaves Escape and Tab working', async () => {
+    const { host, user, groupMenu } = open();
+    await groupMenu('Work');
+    await user.click(item('Delete group'));
+    const dialog = screen.getByRole('dialog');
+    const text = within(dialog).getByText(/This group has/);
+    await user.click(text);
+    await user.tab();
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await user.click(text);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Dissolve' }));
+    await user.click(text);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(host.sent).toEqual([]);
   });
 

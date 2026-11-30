@@ -1,9 +1,10 @@
 import { Coffee, Ellipsis, Plus } from 'lucide-react';
 import { memo, useState } from 'react';
+import { isExemptDomain } from '../core/autopilot';
 import { sameValue } from '../core/commands/board';
 import { resolveInput } from '../core/search';
 import type { Group, Tab } from '../core/types';
-import { menuPoint, useMenu, type Menu } from './ContextMenu';
+import { MenuButton, menuPoint, useMenu } from './ContextMenu';
 import { colorItems, groupItems } from './groupMenu';
 import { InlineInput } from './InlineInput';
 import { groupTitle } from './names';
@@ -13,7 +14,7 @@ import { useDispatch, useHost } from './useHost';
 import { useUi } from './useUi';
 import { ViewMenu } from './ViewMenu';
 
-function Panel({ group, tabs }: { group: Group; tabs: Tab[] }) {
+function Panel({ group, tabs, exemptDomains }: { group: Group; tabs: Tab[]; exemptDomains: string[] }) {
   const host = useHost();
   const dispatch = useDispatch();
   const ui = useUi();
@@ -22,9 +23,7 @@ function Panel({ group, tabs }: { group: Group; tabs: Tab[] }) {
   const { id, view, color } = group;
   const title = groupTitle(group);
   const update = (patch: Partial<Pick<Group, 'title' | 'view' | 'collapsed'>>) => dispatch({ type: 'updateGroup', id, patch });
-  const groupMenu = (at: Menu['at'], opener: HTMLElement) => {
-    openMenu({ label: title, items: groupItems(host, group, dispatch, ui), at, opener });
-  };
+  const items = () => groupItems(host, group, dispatch, ui);
   const add = () => {
     if (group.collapsed) update({ collapsed: false });
     setAdding(true);
@@ -35,12 +34,9 @@ function Panel({ group, tabs }: { group: Group; tabs: Tab[] }) {
       panel={{ kind: 'group', id }} title={title} collapsed={group.collapsed} color={color}
       onToggle={() => update({ collapsed: !group.collapsed })}
       lead={group.kind === 'normal' && (
-        <button
-          className="color-button" aria-label={`Color of ${title}`} title="Color" aria-haspopup="menu"
-          onClick={(e) => openMenu({ label: 'Color', items: colorItems(group, dispatch), at: e.currentTarget, opener: e.currentTarget })}
-        >
+        <MenuButton className="color-button" label={`Color of ${title}`} title="Color" menu="Color" items={() => colorItems(group, dispatch)}>
           <span className="dot" />
-        </button>
+        </MenuButton>
       )}
       aside={(
         <>
@@ -59,19 +55,16 @@ function Panel({ group, tabs }: { group: Group; tabs: Tab[] }) {
         <>
           <button className="icon-button" aria-label={`Open a page in ${title}`} title="Open a page" onClick={add}><Plus size={14} /></button>
           <ViewMenu title={title} view={view} change={(next) => update({ view: next })} />
-          <button
-            className="icon-button" aria-label={`Options of ${title}`} title="Options" aria-haspopup="menu"
-            onClick={(e) => groupMenu(e.currentTarget, e.currentTarget)}
-          >
+          <MenuButton className="icon-button" label={`Options of ${title}`} title="Options" menu={title} items={items}>
             <Ellipsis size={14} />
-          </button>
+          </MenuButton>
         </>
       )}
       onContextMenu={(e) => {
         if (e.target instanceof HTMLInputElement) return; // the browser's own menu: paste
         e.preventDefault();
         const button = e.currentTarget.querySelector<HTMLElement>('[aria-haspopup="menu"]:last-child');
-        groupMenu(menuPoint(e), button ?? e.currentTarget);
+        openMenu({ label: title, items: items(), at: menuPoint(e), opener: button ?? e.currentTarget });
       }}
     >
       {adding && (
@@ -83,7 +76,12 @@ function Panel({ group, tabs }: { group: Group; tabs: Tab[] }) {
       )}
       {tabs.length > 0 ? (
         <ul className="tiles" data-layout={view.layout} data-size={view.size}>
-          {tabs.map((tab) => <TabTile key={tab.id} tab={tab} layout={view.layout} size={view.size} createGroup={ui.createGroup} />)}
+          {tabs.map((tab) => (
+            <TabTile
+              key={tab.id} tab={tab} exemptDomain={isExemptDomain(exemptDomains, tab.url)}
+              layout={view.layout} size={view.size} createGroup={ui.createGroup}
+            />
+          ))}
         </ul>
       ) : !adding && (
         <p className="panel-empty">

@@ -1,6 +1,6 @@
 import { Grip, LayoutGrid, Rows3, Type } from 'lucide-react';
 import type { View } from '../core/types';
-import { useMenu } from './ContextMenu';
+import { MenuButton } from './ContextMenu';
 import type { MenuItem } from './MenuList';
 
 const LAYOUTS = [
@@ -25,14 +25,10 @@ export function viewItems(view: View, change: (view: View) => void): MenuItem[] 
 
 /** The button that changes how a panel shows its contents. */
 export function ViewMenu({ title, view, change }: { title: string; view: View; change: (view: View) => void }) {
-  const openMenu = useMenu();
   const Icon = LAYOUTS.find((l) => l.layout === view.layout)!.icon;
   return (
-    <button
-      className="icon-button" aria-label={`View of ${title}`} title="View" aria-haspopup="menu"
-      onClick={(e) => openMenu({ label: 'View', items: viewItems(view, change), at: e.currentTarget, opener: e.currentTarget })}
-    >
+    <MenuButton className="icon-button" label={`View of ${title}`} title="View" menu="View" items={() => viewItems(view, change)}>
       <Icon size={14} />
-    </button>
+    </MenuButton>
   );
 }

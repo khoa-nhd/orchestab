@@ -1,6 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { addTab, addWorkspace, baseState } from './fakeHost';
+import { addGroup, addTab, addWorkspace, baseState } from './fakeHost';
 import { item, menuItems, renderApp, tile } from './render';
 
 afterEach(() => { vi.useRealTimers(); });
@@ -67,6 +67,19 @@ describe('top bar', () => {
     expect(screen.getByRole('textbox', { name: 'Group name' })).toBe(document.activeElement);
     await user.keyboard('Reading{Enter}');
     expect(host.sent[1]).toMatchObject({ type: 'updateGroup', patch: { title: 'Reading' } });
+  });
+
+  it('New group waits for a group of its own workspace', async () => {
+    const s = baseState();
+    addWorkspace(s, 'w2', 'Side');
+    const { user, change } = renderApp(s, (h) => { h.dispatch = async () => ({ notices: [] }); });
+    await user.click(screen.getByRole('button', { name: 'New group' }));
+    change((next) => {
+      next.groups.odd = { ...next.groups.u1!, id: 'odd' }; // what a new workspace brings along
+      addGroup(next, 'elsewhere', { workspaceId: 'w2' });
+    });
+    change((next) => { addGroup(next, 'mine', { title: '' }); });
+    expect(screen.getByRole('textbox', { name: 'Group name' })).toBe(document.activeElement);
   });
 
   it('the clock follows the setting and the minute', () => {

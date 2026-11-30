@@ -31,7 +31,10 @@ export function InlineInput({ label, initial = '', placeholder, className = '', 
     <input
       ref={input} className={`inline-input ${className}`} aria-label={label} placeholder={placeholder} defaultValue={initial}
       spellCheck={false} autoComplete="off"
-      onBlur={() => finish(onBlur === 'submit', false)}
+      onBlur={(e) => {
+        // Still the active element: it is the window that lost the focus, and the field will have it back.
+        if (document.activeElement !== e.currentTarget) finish(onBlur === 'submit', false);
+      }}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing) return; // an input method, a Vietnamese one for example, is still at work
         if (e.key !== 'Enter' && e.key !== 'Escape') return;

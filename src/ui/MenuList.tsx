@@ -27,6 +27,7 @@ interface Props {
   focusFirst: number;
   close: () => void; // the whole menu
   leave?: () => void; // this submenu
+  onPointerEnter?: () => void;
 }
 
 function place(menu: HTMLElement, at: Props['at'], beside: boolean): void {
@@ -46,7 +47,7 @@ function place(menu: HTMLElement, at: Props['at'], beside: boolean): void {
   menu.style.top = `${Math.max(MARGIN, Math.min(y, window.innerHeight - height - MARGIN))}px`;
 }
 
-export function MenuList({ label, items, at, beside = false, focusFirst, close, leave }: Props) {
+export function MenuList({ label, items, at, beside = false, focusFirst, close, leave, onPointerEnter }: Props) {
   const menu = useRef<HTMLDivElement>(null);
   const [sub, setSub] = useState<{ index: number; focusFirst: number } | null>(null);
   const hover = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -55,6 +56,11 @@ export function MenuList({ label, items, at, beside = false, focusFirst, close, 
   useLayoutEffect(() => place(menu.current!, at, beside), [at, beside]);
   useLayoutEffect(() => { if (focusFirst > 0) buttons()[0]?.focus({ preventScroll: true }); }, [focusFirst]);
   useEffect(() => () => clearTimeout(hover.current), []);
+  // A submenu that goes away with the focus in it hands it to its item.
+  useLayoutEffect(() => {
+    const element = menu.current!;
+    return () => { if (beside && at instanceof HTMLElement && element.contains(document.activeElement)) at.focus(); };
+  }, [at, beside]);
 
   const openSub = (index: number) => {
     clearTimeout(hover.current);
@@ -95,7 +101,7 @@ export function MenuList({ label, items, at, beside = false, focusFirst, close, 
   return (
     <div
       ref={menu} className="menu" role="menu" aria-label={label} onKeyDown={onKeyDown}
-      onPointerEnter={() => clearTimeout(hover.current)}
+      onPointerEnter={onPointerEnter}
     >
       {items.map((entry, index) => {
         if (entry === 'separator') return <div key={index} className="menu-separator" role="separator" />;
@@ -126,10 +132,7 @@ export function MenuList({ label, items, at, beside = false, focusFirst, close, 
             <MenuList
               key={`${index}-sub`} label={entry.label} items={submenu} beside focusFirst={sub.focusFirst} close={close}
               at={menu.current!.querySelector<HTMLElement>(`:scope > [data-index="${index}"]`)!}
-              leave={() => {
-                setSub(null);
-                menu.current!.querySelector<HTMLElement>(`:scope > [data-index="${index}"]`)!.focus();
-              }}
+              leave={() => setSub(null)} onPointerEnter={() => clearTimeout(hover.current)}
             />
           ),
         ];
