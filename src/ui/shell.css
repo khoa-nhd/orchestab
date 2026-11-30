@@ -5,7 +5,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 48px;
+  height: var(--topbar-height);
   padding: 0 10px 0 20px; /* with the scrollbar, 20px on both sides */
   border-bottom: 1px solid var(--border);
   background: var(--bg);

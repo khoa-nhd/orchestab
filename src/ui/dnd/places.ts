@@ -1,6 +1,6 @@
 import type { AppState, Group, Id, PanelRef } from '../../core/types';
 import { displayColumns, storedCell, visibleColumns } from '../columns';
-import { boxOf, placeOn, type Dragged, type Placement, type Resolve } from './dragStore';
+import { boxOf, placeOn, type Dragged, type Placement, type Resolve, type Target } from './dragStore';
 import { insertionAt, lineBeside, type Box, type Insertion, type Point } from './insertion';
 
 const keyOf = (panel: PanelRef) => `${panel.kind}:${panel.id}`;
@@ -8,15 +8,21 @@ const columnsOf = (board: Element) => [...board.querySelectorAll<HTMLElement>(':
 const panelsOf = (column: Element) => [...column.querySelectorAll<HTMLElement>(':scope > [data-panel]')];
 const tilesOf = (section: Element) => [...section.querySelectorAll<HTMLElement>('.tiles > li')];
 
-/** A place in a group: of the tiles that are drawn, beside the one that `pick` finds. */
-function placeInGroup(group: Group, section: Element, pick: (boxes: Box[]) => Insertion | null): Placement {
-  const target = { kind: 'group', groupId: group.id, index: group.tabIds.length } as const;
-  if (group.collapsed) return placeOn(target, section); // appended
-  const boxes = tilesOf(section).map(boxOf);
-  const found = pick(boxes);
-  if (!found) return placeOn(target, section);
-  const box = lineBeside(group.view.layout, boxes[found.at]!, found.side);
-  return { target: { ...target, index: found.index }, mark: { kind: 'line', box } };
+/** A place in a group: beside a tile, whose box is given; without one, at the end, with the section marked. */
+function placeInGroup(group: Group, section: Element, beside?: Insertion & { box: Box }): Placement {
+  if (!beside) return placeOn({ kind: 'group', groupId: group.id, index: group.tabIds.length }, section);
+  return {
+    target: { kind: 'group', groupId: group.id, index: beside.index },
+    mark: { kind: 'line', box: lineBeside(group.view.layout, beside.box, beside.side) },
+  };
+}
+
+/** The place before the `index`-th tile, or after the last one. */
+function beside(boxes: Box[], index: number): (Insertion & { box: Box }) | undefined {
+  const box = boxes[index];
+  if (box) return { index, at: index, side: 'before', box };
+  const last = boxes.at(-1);
+  return last && { index: boxes.length, at: boxes.length - 1, side: 'after', box: last };
 }
 
 /** A cell of the tab board, before the `place`-th panel drawn in a column. */
@@ -47,7 +53,11 @@ export function boardTarget(getState: () => AppState): Resolve {
     if (item.kind === 'tabs' && section) {
       const [kind, id] = split(section.dataset.panel!);
       const group = kind === 'group' ? state.groups[id] : undefined;
-      if (group) return placeInGroup(group, section, (boxes) => insertionAt(group.view.layout, boxes, point));
+      if (group) {
+        const boxes = group.collapsed ? [] : tilesOf(section).map(boxOf);
+        const found = insertionAt(group.view.layout, boxes, point);
+        return placeInGroup(group, section, found ? { ...found, box: boxes[found.at]! } : undefined);
+      }
     }
     const column = nearestColumn(element, point);
     if (!column) return null;
@@ -90,6 +100,7 @@ function nearestColumn(board: Element, { x }: Point): HTMLElement | undefined {
 /** The places the keyboard can take tabs to, with the column they are shown in. */
 export interface Stop extends Placement { column: number; panel?: string }
 
+/** All of them. Measures every tile, once. */
 export function stops(state: AppState, board: Element, item: Dragged): Stop[] {
   return columnsOf(board).flatMap((column) => {
     const shown = Number(column.dataset.column);
@@ -97,24 +108,39 @@ export function stops(state: AppState, board: Element, item: Dragged): Stop[] {
       const [kind, id] = split(section.dataset.panel!);
       const group = kind === 'group' ? state.groups[id] : undefined;
       if (!group) return [];
-      const at = (insertion: Insertion | null): Stop => (
-        { ...placeInGroup(group, section, () => insertion), column: shown, panel: section.dataset.panel! }
-      );
-      const count = group.collapsed ? 0 : tilesOf(section).length;
-      if (count === 0) return [at(null)];
-      return [
-        ...Array.from({ length: count }, (_, i) => at({ index: i, at: i, side: 'before' })),
-        at({ index: count, at: count - 1, side: 'after' }),
-      ];
+      const boxes = group.collapsed ? [] : tilesOf(section).map(boxOf);
+      return Array.from({ length: boxes.length + 1 }, (_, index) => (
+        { ...placeInGroup(group, section, beside(boxes, index)), column: shown, panel: section.dataset.panel! }
+      ));
     });
     return [...groups, { ...placeInColumn(state, column, panelsOf(column).length, item), column: shown }];
   });
 }
 
+/** The same place, measured anew: one tile. Null when it is not there any more. */
+export function stopAt(state: AppState, board: Element, item: Dragged, target: Target): Stop | null {
+  if (target.kind === 'cell') {
+    const shown = target.column % visibleColumns(state.workspaces[state.activeWorkspaceId]!.boards.tabs.length);
+    const column = columnsOf(board)[shown];
+    return column ? { ...placeInColumn(state, column, panelsOf(column).length, item), column: shown } : null;
+  }
+  const group = target.kind === 'group' ? state.groups[target.groupId] : undefined;
+  if (!group || target.kind !== 'group') return null;
+  const panel = keyOf({ kind: 'group', id: group.id });
+  const section = board.querySelector<HTMLElement>(`[data-panel="${CSS.escape(panel)}"]`);
+  const column = section?.closest<HTMLElement>('[data-column]');
+  if (!section || !column) return null;
+  const tiles = group.collapsed ? [] : tilesOf(section);
+  const index = Math.min(target.index, tiles.length);
+  const at = Math.min(index, tiles.length - 1);
+  const where = tiles[at] && { index, at, side: index > at ? 'after' as const : 'before' as const, box: boxOf(tiles[at]) };
+  return { ...placeInGroup(group, section, where), column: Number(column.dataset.column), panel };
+}
+
 const centre = ({ mark: { box } }: Placement): Point => ({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
 
-/** The next place in the direction of an arrow key: along rows of icons, through a column, or to the column beside. */
-export function nextStop(all: Stop[], from: Stop, key: string): Stop | undefined {
+/** The next place in the direction of an arrow key, if allowed: along rows of icons, through a column, or to the column beside. */
+export function nextStop(all: Stop[], from: Stop, key: string, allowed: (stop: Stop) => boolean): Stop | undefined {
   const here = centre(from);
   const sign = key === 'ArrowDown' || key === 'ArrowRight' ? 1 : -1;
   const others = all.map((stop) => {
@@ -122,13 +148,15 @@ export function nextStop(all: Stop[], from: Stop, key: string): Stop | undefined
     return { stop, dx: (x - here.x) * sign, dy: (y - here.y) * sign };
   });
   const nearest = (list: typeof others, first: 'dx' | 'dy', second: 'dx' | 'dy') => list
-    .sort((a, b) => Math.round(Math.abs(a[first]) - Math.abs(b[first])) || Math.abs(a[second]) - Math.abs(b[second]))[0]?.stop;
+    .sort((a, b) => Math.round(Math.abs(a[first]) - Math.abs(b[first])) || Math.abs(a[second]) - Math.abs(b[second]))
+    .find(({ stop }) => allowed(stop))?.stop;
   if (key === 'ArrowUp' || key === 'ArrowDown') {
     return nearest(others.filter(({ stop, dy }) => stop.column === from.column && dy > 2), 'dy', 'dx');
   }
   const inRow = others.filter(({ stop, dx, dy }) => stop.panel !== undefined && stop.panel === from.panel && dx > 2 && Math.abs(dy) < 4);
-  if (inRow.length > 0) return nearest(inRow, 'dx', 'dy');
+  const along = nearest(inRow, 'dx', 'dy');
+  if (along) return along;
   const columns = others.filter(({ stop }) => (stop.column - from.column) * sign > 0);
-  const closest = Math.min(...columns.map(({ stop }) => Math.abs(stop.column - from.column)));
+  const closest = Math.min(...new Set(columns.map(({ stop }) => Math.abs(stop.column - from.column))));
   return nearest(columns.filter(({ stop }) => Math.abs(stop.column - from.column) === closest), 'dy', 'dx');
 }

@@ -452,6 +452,26 @@ describe('dragging', () => {
     expect(card()).toBeNull();
   });
 
+  it.each([0, 5_000])('an arrow key measures each tile about once among 400 (first tile at y = %i)', async (top) => {
+    const s = baseState();
+    for (let t = 0; t < 400; t++) addTab(s, 'u1', `t${t}`);
+    renderApp(s);
+    window.scrollBy = () => {};
+    tile('t3').focus();
+    const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const id = this.matches('li') ? this.querySelector<HTMLElement>('[data-tab-id]')?.dataset.tabId : undefined;
+      return id ? new DOMRect(0, top + Number(id.slice(1)) * 20, 100, 20) : new DOMRect(0, 0, 100, 10_000);
+    });
+    const key = (code: string) => act(async () => { fireEvent.keyDown(document.activeElement!, { key: code, code }); });
+    await key('Space');
+    measured.mockClear();
+    await key('ArrowDown');
+    fireEvent.scroll(window);
+    expect(document.querySelector('[id^="DndLiveRegion"]')!.textContent).toBe('Place 6 in Ungrouped.');
+    expect(measured.mock.calls.length).toBeLessThan(500);
+    await escape();
+  });
+
   it('says what happens, for those who cannot see it', async () => {
     renderApp(board());
     expect(tile('a1').getAttribute('aria-describedby')).toBe('drag-help');
@@ -467,6 +487,39 @@ describe('dragging', () => {
     await moveTo(null);
     await release();
     expect(said()).toBe('Nothing was moved.');
+  });
+});
+
+describe('the scrolling of a marquee', () => {
+  /** How far it scrolls in a second with this many frames, with the pointer at y. */
+  function scrolled(frames: number, y: number): number {
+    const { unmount } = renderApp(board());
+    let total = 0;
+    let next: FrameRequestCallback = () => {};
+    window.scrollBy = ((o: ScrollToOptions) => { total += o.top!; }) as typeof window.scrollBy;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((f) => { next = f; return 1; });
+    fireEvent.pointerDown(main(), { ...pointer, clientX: 100, clientY: 300 });
+    fireEvent.pointerMove(main(), { ...pointer, clientX: 100, clientY: y });
+    for (let i = 0; i <= frames; i++) next((i * 1000) / frames);
+    fireEvent.pointerUp(main(), pointer);
+    vi.mocked(window.requestAnimationFrame).mockRestore();
+    unmount();
+    return total;
+  }
+
+  it('depends on the time and not on the frames, and has a limit', () => {
+    const y = window.innerHeight - 20;
+    expect(scrolled(60, y)).toBeGreaterThan(100);
+    expect(Math.abs(scrolled(60, y) - scrolled(240, y))).toBeLessThanOrEqual(15);
+    expect(scrolled(60, 100_000)).toBeLessThanOrEqual(900);
+    expect(scrolled(60, 100_000)).toBeGreaterThan(scrolled(60, y));
+    expect(scrolled(60, -100_000)).toBeGreaterThanOrEqual(-900);
+    expect(scrolled(60, -100_000)).toBeLessThan(-100);
+    expect(scrolled(60, 300)).toBe(0);
+  });
+
+  it('does not jump after a frame that came late', () => {
+    expect(scrolled(1, 100_000)).toBeLessThan(100);
   });
 });
 

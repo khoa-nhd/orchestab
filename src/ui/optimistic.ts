@@ -8,13 +8,16 @@ let n = 0;
 const ctx = (): Ctx => ({ now: Date.now(), newId: () => `expected-${++n}` });
 
 export interface OptimisticHost extends Host {
-  /** Sends commands and shows what they should lead to until the host has its next state, at most for 1.5 s. */
+  /**
+   * Sends commands and shows what they should lead to until the host has its next state, at most for 1.5 s. Several
+   * go one after the other, while all went well, and the host's state is shown once it has them all. */
   expect(commands: Command[]): Promise<{ notices: string[] }>;
 }
 
 /** The host, with an expected state in front of its own now and then. The host's own is never changed. */
 export function optimistic(host: Host): OptimisticHost {
-  let expected: AppState | undefined;
+  /** `reached` tells whether a new state of the host takes its place. */
+  let expected: { state: AppState; reached: () => boolean } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   let unsubscribe: (() => void) | undefined;
@@ -23,7 +26,7 @@ export function optimistic(host: Host): OptimisticHost {
     expected = undefined;
     clearTimeout(timer);
   };
-  const getState = () => expected ?? host.getState();
+  const getState = () => expected?.state ?? host.getState();
 
   return {
     get capabilities() { return host.capabilities; },
@@ -37,7 +40,7 @@ export function optimistic(host: Host): OptimisticHost {
     subscribe: (listener) => {
       listeners.add(listener);
       unsubscribe ??= host.subscribe(() => {
-        forget();
+        if (!expected || expected.reached()) forget();
         emit();
       });
       return () => {
@@ -48,7 +51,13 @@ export function optimistic(host: Host): OptimisticHost {
       };
     },
     expect: async (commands) => {
-      const mine = commands.reduce((state, command) => apply(state, command, ctx()).state, getState());
+      let answered = commands.length < 2;
+      const last = commands.at(-1);
+      const mine = {
+        state: commands.reduce((state, command) => apply(state, command, ctx()).state, getState()),
+        // Of one command the next state will do. Of several, that must have the last: it has nothing left to change.
+        reached: () => answered && (commands.length < 2 || apply(host.getState(), last!, ctx()).state === host.getState()),
+      };
       const takeBack = () => {
         if (expected !== mine) return; // another drop, or the host, has replaced it
         forget();
@@ -60,12 +69,16 @@ export function optimistic(host: Host): OptimisticHost {
       emit();
       const notices: string[] = [];
       try {
-        for (const command of commands) notices.push(...(await host.dispatch(command)).notices);
+        for (const command of commands) {
+          if (notices.length > 0) break; // the next one builds on what did not happen
+          notices.push(...(await host.dispatch(command)).notices);
+        }
+        answered = true;
       } catch (error) {
         takeBack();
         throw error;
       }
-      if (notices.length > 0) takeBack();
+      if (notices.length > 0 || (commands.length > 1 && mine.reached())) takeBack();
       return { notices };
     },
   };

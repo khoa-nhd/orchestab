@@ -2,8 +2,8 @@
 
 /* Nothing is selected as text by a marquee or a drag; fields stay as they are. */
 main, .topbar { user-select: none; }
-main { min-height: calc(100vh - 48px); }
-.board { min-height: calc(100vh - 48px); align-items: stretch; padding-bottom: 76px; } /* room for the Inactive bar */
+main { min-height: calc(100vh - var(--topbar-height)); }
+.board { min-height: calc(100vh - var(--topbar-height)); align-items: stretch; padding-bottom: 76px; } /* room for the Inactive bar */
 
 /* While something is dragged */
 

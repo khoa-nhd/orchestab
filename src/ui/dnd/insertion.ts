@@ -6,6 +6,22 @@ export interface Box { left: number; top: number; width: number; height: number 
 /** Before or after the tile `at`; `index` is the place it means. */
 export interface Insertion { index: number; at: number; side: 'before' | 'after' }
 
+const OFFSET = 12; // from the pointer to the card
+const MARGIN = 8; // from the card to the edges of the window
+
+/** Where the card of a drag goes: beside the pointer, so that the place under it can be seen, and inside the window. */
+export function besidePointer({ x, y }: Point, card: { width: number; height: number }, view: { width: number; height: number }): Point {
+  const below = y + OFFSET + card.height <= view.height - MARGIN;
+  return inside({ x: x + OFFSET, y: below ? y + OFFSET : y - OFFSET - card.height }, card, view);
+}
+
+export function inside({ x, y }: Point, card: { width: number; height: number }, view: { width: number; height: number }): Point {
+  return {
+    x: Math.max(MARGIN, Math.min(x, view.width - MARGIN - card.width)),
+    y: Math.max(MARGIN, Math.min(y, view.height - MARGIN - card.height)),
+  };
+}
+
 const inRows = (layout: View['layout']) => layout === 'grid' || layout === 'icon';
 
 /** Where among tiles a point lies; null when there are none. Lists go down, grids go along their rows. */

@@ -17,12 +17,16 @@ export function useAppState(): AppState {
   return useSyncExternalStore(useCallback((listener) => host.subscribe(listener), [host]), () => host.getState());
 }
 
+function report(answer: Promise<{ notices: string[] }>, toast: (message: string) => void): void {
+  answer.then(({ notices }) => notices.forEach(toast), () => toast('That did not work. Please try again.'));
+}
+
 /** Sends a command; what went wrong shows as toasts. The function stays the same between renders. */
 export function useDispatch(): (command: Command) => void {
   const host = useHost();
   const toast = useToast();
   return useCallback((command: Command) => {
-    void host.dispatch(command).then(({ notices }) => notices.forEach(toast));
+    report(host.dispatch(command), toast);
   }, [host, toast]);
 }
 
@@ -31,6 +35,6 @@ export function useDrop(): (commands: Command[]) => void {
   const host = useHost();
   const toast = useToast();
   return useCallback((commands: Command[]) => {
-    void host.expect(commands).then(({ notices }) => notices.forEach(toast));
+    report(host.expect(commands), toast);
   }, [host, toast]);
 }

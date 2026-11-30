@@ -1,18 +1,18 @@
 import { apply } from '../../core/apply';
-import { sameValue } from '../../core/commands/board';
 import type { AppState, Command, Id } from '../../core/types';
 import { groupTitle, tabTitle } from '../names';
+import { headerHeight } from '../headerHeight';
 import type { OptimisticHost } from '../optimistic';
 import { describeDrop, describePlace } from './describe';
 import { DragStore, type Card, type Dragged, type Placement, type Target } from './dragStore';
 import { dropCommand, reorderCommand } from './dropCommand';
 import type { Point } from './insertion';
-import { nextStop, panelOf, stops, type Stop } from './places';
+import { nextStop, panelOf, stopAt, stops, type Stop } from './places';
 import type { SelectionStore } from './useSelection';
 
 const HOVER = 500;
 const FOCUS_FOR = 1_500; // as long as an expected state may be shown
-const TOP = 72; // below the top bar: a place chosen with the keyboard stays clear of the edges
+const TOP = 24; // below the top bar: a place chosen with the keyboard stays clear of the edges
 const BOTTOM = 84;
 
 type Source = Exclude<Dragged, { kind: 'tabs' }> | { kind: 'tab'; id: Id };
@@ -86,13 +86,16 @@ export class DragController {
     const board = this.board();
     if (!item || !board || !this.stop || !event.code.startsWith('Arrow')) return undefined;
     const state = this.host.getState();
-    const next = nextStop(stops(state, board, item).filter((s) => this.commandFor(state, item, s.target)), this.stop, event.code);
+    const next = nextStop(stops(state, board, item), this.stop, event.code, (stop) => this.commandFor(state, item, stop.target) !== null);
     if (next) {
-      this.stop = next;
-      const { top, height } = next.mark.box;
-      const over = Math.min(0, top - TOP) || Math.max(0, top + height - (window.innerHeight - BOTTOM));
+      const { box } = next.mark;
+      const over = Math.min(0, box.top - headerHeight() - TOP) || Math.max(0, box.top + box.height - (window.innerHeight - BOTTOM));
+      const before = window.scrollY;
       if (over !== 0) window.scrollBy({ top: over, behavior: 'instant' });
-      this.update();
+      // It scrolled by a known way: nothing has to be measured again.
+      const mark = { ...next.mark, box: { ...box, top: box.top - (window.scrollY - before) } };
+      this.stop = { ...next, mark };
+      this.store.setPlacement({ target: next.target, mark });
     }
     const { left, top } = this.stop.mark.box;
     return { x: left + 16, y: top + 8 };
@@ -172,8 +175,7 @@ export class DragController {
     const id = this.pressed?.kind === 'tab' ? this.pressed.id : undefined;
     const group = id !== undefined ? state.groups[state.tabs[id]?.groupId ?? ''] : undefined;
     if (!board || !group) return null;
-    const index = group.tabIds.indexOf(id!);
-    return stops(state, board, item).find(({ target }) => target.kind === 'group' && target.groupId === group.id && target.index === index) ?? null;
+    return stopAt(state, board, item, { kind: 'group', groupId: group.id, index: group.tabIds.indexOf(id!) });
   }
 
   /** Finds the place anew: after a move, a scroll, or a change of the state. */
@@ -186,11 +188,10 @@ export class DragController {
     const board = this.board();
     const state = this.host.getState();
     const target = this.stop?.target;
-    if (!board || !target || !this.commandFor(state, item, target)) return null;
-    const found = stops(state, board, item).find((s) => sameValue(s.target, target));
+    const found = board && target ? stopAt(state, board, item, target) : null;
     if (!found) return null;
     this.stop = found;
-    return { target: found.target, mark: found.mark };
+    return this.commandFor(state, item, found.target) ? { target: found.target, mark: found.mark } : null;
   }
 
   private placeAt(point: Point, item: Dragged): Placement | null {

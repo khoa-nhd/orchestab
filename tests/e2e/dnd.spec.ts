@@ -196,6 +196,7 @@ test('a drag begun on an unselected tile ignores the selection; one begun on a s
   await section(app, 'Right').getByRole('button', { name: 'Collapse Right' }).click();
   await dragTo(app, tile(app, 'one'), section(app, 'Right').locator('.panel-header'), 0.5, 0.5);
   await expect(section(app, 'Left').getByText('This group is empty.')).toBeVisible();
+  await app.waitForTimeout(100); // dnd-kit swallows clicks for 50 ms after a drag
   await section(app, 'Right').getByRole('button', { name: 'Expand Right' }).click();
   await expect(tilesIn(app, 'Right')).toHaveText(['four', 'two', 'one', 'three']);
   await tile(app, 'two').click({ modifiers: ['Control'] });
@@ -291,4 +292,77 @@ test('the page scrolls along with a drag, by keyboard and near its edge', async 
   await app.mouse.move(...await point(tile(app, 'p23'), 0.4, 0.8), { steps: 4 });
   await app.mouse.up();
   await expect.poll(async () => (await order()).at(-1)).toBe('p01');
+});
+
+test('the drag card stays inside the window', async ({ browser_: b, site }) => {
+  await open(b, site, 'a-page-with-a-title-that-is-longer-than-most-others-are');
+  const app = await b.openApp();
+  const { width, height } = app.viewportSize()!;
+  await drag(app, tile(app, 'a-page'), app.locator('[data-column="1"]'));
+  for (const [x, y] of [[width - 2, height - 2], [width - 2, 300], [300, height - 2], [2, 2]] as const) {
+    await app.mouse.move(x, y, { steps: 4 });
+    await expect.poll(async () => {
+      const box = (await app.getByTestId('drag-card').boundingBox())!;
+      return box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height;
+    }, { message: `${x},${y}` }).toBe(true);
+  }
+  await app.keyboard.press('Escape');
+  await app.mouse.up();
+  await app.setViewportSize({ width: 280, height: 700 }); // the only column ends at the edge
+  await expect(app.locator('[data-column]')).toHaveCount(1); // a resize that comes later would cancel the drag
+  await tile(app, 'a-page').focus();
+  await app.keyboard.press('Space');
+  await app.keyboard.press('ArrowDown');
+  await app.waitForTimeout(400); // the way there
+  const box = (await app.getByTestId('drag-card').boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(280);
+  await app.keyboard.press('Escape');
+});
+
+test('400 tiles in one group: a mouse drag, and a keyboard drag whose arrow keys take less than 200 ms', async ({ browser_: b }) => {
+  const app = await b.openApp();
+  const state = (await b.state())!;
+  const { ungroupedId } = state.workspaces[state.activeWorkspaceId]!;
+  const name = (i: number) => `t${String(i).padStart(3, '0')}`;
+  for (let i = 0; i < 400; i++) { // sleeping, without a real tab
+    state.tabs[name(i)] = {
+      id: name(i), groupId: ungroupedId, url: `https://${name(i)}.example.com/`, title: name(i), status: 'ghost', active: false, pinned: false,
+      audible: false, dirty: false, neverSleep: false, lastActiveAt: Date.now(),
+    };
+    state.groups[ungroupedId]!.tabIds.push(name(i));
+  }
+  await dispatch(app, { type: 'replaceState', state });
+  await expect(app.locator('button[data-tab-id]')).toHaveCount(400);
+  const order = async () => (await b.state())!.groups[ungroupedId]!.tabIds;
+
+  await app.mouse.move(...await point(tile(app, 't001'), 0.4, 0.5));
+  await app.mouse.down();
+  await app.mouse.move(...await point(tile(app, 't015'), 0.5, 0.5), { steps: 60 });
+  await expect(app.locator('.drop-mark')).toBeVisible();
+  await app.mouse.wheel(0, 100_000);
+  await expect.poll(() => app.evaluate(() => scrollY + innerHeight >= document.documentElement.scrollHeight - 1)).toBe(true);
+  await app.mouse.move(...await point(tile(app, 't399'), 0.5, 0.8), { steps: 10 });
+  await app.mouse.up();
+  await expect.poll(async () => (await order()).slice(-2)).toEqual(['t399', 't001']);
+  expect((await order()).length).toBe(400);
+
+  await tile(app, 't000').focus();
+  await app.keyboard.press('Space');
+  await expect(app.getByTestId('drag-card')).toHaveText('t000');
+  await app.evaluate(() => {
+    const times: number[] = [];
+    Object.assign(window, { times });
+    // From the press until the frame after the one it changed.
+    window.addEventListener('keydown', (e) => requestAnimationFrame(() => requestAnimationFrame(() => times.push(performance.now() - e.timeStamp))), true);
+  });
+  const times = () => app.evaluate(() => (window as unknown as { times: number[] }).times);
+  for (let i = 1; i <= 5; i++) {
+    await app.keyboard.press('ArrowDown');
+    await expect.poll(async () => (await times()).length).toBe(i);
+  }
+  for (const time of await times()) expect(time).toBeLessThan(200);
+  await app.keyboard.press('Space');
+  await expect.poll(async () => (await order()).slice(0, 7)).toEqual(['t002', 't003', 't004', 't005', 't006', 't000', 't007']);
+  expect((await order()).length).toBe(400);
+  await expect(tile(app, 't000')).toBeFocused();
 });

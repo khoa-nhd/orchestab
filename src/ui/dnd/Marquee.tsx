@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { headerHeight } from '../headerHeight';
 import type { Point } from './insertion';
 import { useSelectionStore } from './useSelection';
 
 const DISTANCE = 6;
 const EDGE = 48; // from the edges of the window: there it scrolls
-const TOP_BAR = 48;
+const GAIN = 20; // px a second for each px into the edge
+const MAX_SPEED = 900; // px a second
+const MAX_FRAME = 50; // ms: after a pause it does not jump
 const NOT_FROM = '.tile, .panel-header, button, input, textarea, select, a, label, [contenteditable]';
 
 interface Sweep { start: Point; at: Point; adds: boolean; before: string[] } // start: in the document, at: in the window
@@ -37,9 +40,17 @@ export function Marquee({ children }: { children: ReactNode }) {
       });
       selection.sweep(adds ? [...new Set([...before, ...touched])] : touched);
     };
-    const scroll = () => {
-      const over = at.y < TOP_BAR + EDGE ? at.y - TOP_BAR - EDGE : Math.max(0, at.y - window.innerHeight + EDGE);
-      if (over !== 0) window.scrollBy({ top: over / 3, behavior: 'instant' });
+    const top = headerHeight() + EDGE;
+    let last: number | undefined; // the time of the frame before
+    let rest = 0; // the part of a pixel that has not been scrolled yet
+    const scroll = (now: number) => {
+      const over = at.y < top ? at.y - top : Math.max(0, at.y - window.innerHeight + EDGE);
+      const speed = Math.max(-MAX_SPEED, Math.min(MAX_SPEED, over * GAIN));
+      rest = speed === 0 ? 0 : rest + (speed * Math.min(now - (last ?? now), MAX_FRAME)) / 1000;
+      last = now;
+      const whole = Math.trunc(rest);
+      rest -= whole;
+      if (whole !== 0) window.scrollBy({ top: whole, behavior: 'instant' });
       request = requestAnimationFrame(scroll);
     };
     const listening = new AbortController();

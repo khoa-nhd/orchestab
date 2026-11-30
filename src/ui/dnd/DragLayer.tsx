@@ -3,16 +3,19 @@ import { Archive } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { Favicon } from '../Favicon';
 import { placeOn, useDragged, useDragStore, useDropTarget, usePlacement } from './dragStore';
+import { besidePointer, inside } from './insertion';
 
-const OFFSET = 12;
-
-/** Keeps the card beside the pointer, so that the place under it can be seen. */
-const besidePointer: Modifier = ({ activatorEvent, activeNodeRect, transform }) => {
-  if (!activeNodeRect || !activatorEvent || !('clientX' in activatorEvent)) return transform;
-  const { clientX, clientY } = activatorEvent as PointerEvent;
-  return { ...transform, x: transform.x + clientX - activeNodeRect.left + OFFSET, y: transform.y + clientY - activeNodeRect.top + OFFSET };
+const placeCard: Modifier = ({ activatorEvent, activeNodeRect, overlayNodeRect, transform }) => {
+  if (!activeNodeRect || !activatorEvent) return transform;
+  const card = overlayNodeRect ?? { width: 0, height: 0 };
+  const view = { width: document.documentElement.clientWidth, height: window.innerHeight };
+  const { left, top } = activeNodeRect; // the transform counts from here
+  const place = 'clientX' in activatorEvent
+    ? besidePointer({ x: (activatorEvent as PointerEvent).clientX + transform.x, y: (activatorEvent as PointerEvent).clientY + transform.y }, card, view)
+    : inside({ x: left + transform.x, y: top + transform.y }, card, view);
+  return { ...transform, x: place.x - left, y: place.y - top };
 };
-const MODIFIERS = [besidePointer];
+const MODIFIERS = [placeCard];
 const STYLE = { pointerEvents: 'none' } as const;
 
 /** What is drawn above the page while something is dragged. */

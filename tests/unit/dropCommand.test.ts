@@ -3,7 +3,7 @@ import { apply } from '../../src/core/apply';
 import type { AppState, PanelRef, Widget } from '../../src/core/types';
 import { displayColumns, storedCell } from '../../src/ui/columns';
 import { dropCommand, reorderCommand, type DragItem, type DropTarget } from '../../src/ui/dnd/dropCommand';
-import { insertionAt, type Box } from '../../src/ui/dnd/insertion';
+import { besidePointer, inside, insertionAt, type Box } from '../../src/ui/dnd/insertion';
 import { addGroup, addTab, addWorkspace, baseState } from '../ui/fakeHost';
 
 const tabs = (...ids: string[]): DragItem => ({ kind: 'tabs', ids });
@@ -235,6 +235,21 @@ describe('folded columns', () => {
         }
       });
     }
+  });
+});
+
+describe('the card of a drag', () => {
+  const card = { width: 200, height: 30 };
+  const view = { width: 1000, height: 600 };
+  it.each([
+    [100, 100, 112, 112], [990, 100, 792, 112], [100, 590, 112, 548], [999, 599, 792, 557], [0, 0, 12, 12], [-50, -50, 8, 8],
+  ])('pointer %i,%i -> %i,%i: inside the window, and never under the pointer', (x, y, left, top) => {
+    expect(besidePointer({ x, y }, card, view)).toEqual({ x: left, y: top });
+  });
+
+  it('a place beyond the window is moved inside', () => {
+    expect(inside({ x: 900, y: 700 }, card, view)).toEqual({ x: 792, y: 562 });
+    expect(inside({ x: -9, y: 20 }, card, view)).toEqual({ x: 8, y: 20 });
   });
 });
 

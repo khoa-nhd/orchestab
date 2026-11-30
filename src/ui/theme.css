@@ -16,6 +16,7 @@
   --hover: light-dark(rgba(0, 0, 0, .045), rgba(255, 255, 255, .06));
   --pressed: light-dark(rgba(0, 0, 0, .08), rgba(255, 255, 255, .1));
   --shadow: 0 1px 2px light-dark(rgba(0, 0, 0, .06), rgba(0, 0, 0, .3)), 0 12px 32px light-dark(rgba(0, 0, 0, .14), rgba(0, 0, 0, .5));
+  --topbar-height: 48px;
   --radius-panel: 10px;
   --radius-tile: 7px;
   --motion: 140ms cubic-bezier(.2, .8, .2, 1);

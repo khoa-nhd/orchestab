@@ -9,7 +9,8 @@ export type DropTarget = { kind: 'group'; groupId: Id; index: number } | { kind:
 /** The order with `ids` at `index`. */
 function moved(order: Id[], ids: Id[], index: number): Id[] {
   const at = Math.min(Math.max(index, 0), order.length);
-  const rest = (part: Id[]) => part.filter((id) => !ids.includes(id));
+  const moving = new Set(ids);
+  const rest = (part: Id[]) => part.filter((id) => !moving.has(id));
   return [...rest(order.slice(0, at)), ...ids, ...rest(order.slice(at))];
 }
 
