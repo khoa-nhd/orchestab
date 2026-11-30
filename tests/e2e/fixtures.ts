@@ -18,7 +18,12 @@ export class Browser {
       args: [`--disable-extensions-except=${EXTENSION}`, `--load-extension=${EXTENSION}`, ...args],
     });
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
-    return new Browser(context, worker);
+    const browser = new Browser(context, worker);
+    // The pinned app tab opens by itself: it must not be taken for a page a test opens.
+    // On a relaunch Chrome reopens it before --load-extension has installed the extension again, and shows an error page.
+    const appTab = [`${browser.origin}/app.html`, 'chrome-error://chromewebdata/'];
+    await expect.poll(() => context.pages().some((p) => appTab.includes(p.url()))).toBe(true);
+    return browser;
   }
 
   get origin(): string {
