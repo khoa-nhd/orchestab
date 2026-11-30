@@ -1,4 +1,4 @@
-﻿import { z } from 'zod';
+import { z } from 'zod';
 import type { AppState, Backup, Group, Tab, UndoEntry, Widget, Workspace } from './types';
 
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:', 'file:', 'chrome:', 'chrome-extension:', 'about:', 'ftp:']);
@@ -112,25 +112,53 @@ function check(ok: boolean, what: string): void {
 }
 
 function checkState(s: AppState): void {
-  check(s.workspaceOrder.length === Object.keys(s.workspaces).length
+  const wsIds = Object.keys(s.workspaces);
+  check(s.workspaceOrder.length === wsIds.length && new Set(s.workspaceOrder).size === wsIds.length
     && s.workspaceOrder.every((w) => s.workspaces[w]), 'workspaceOrder');
   check(!!s.workspaces[s.activeWorkspaceId], 'activeWorkspaceId');
+
+  const inGroups = new Map<string, string[]>();
   for (const g of Object.values(s.groups)) {
     check(!!s.workspaces[g.workspaceId], `group ${g.id} workspace`);
-    for (const t of g.tabIds) check(!!s.tabs[t], `group ${g.id} tab ${t}`);
+    for (const t of g.tabIds) {
+      check(!!s.tabs[t], `group ${g.id} tab ${t}`);
+      inGroups.set(t, [...(inGroups.get(t) ?? []), g.id]);
+    }
   }
-  for (const t of Object.values(s.tabs)) check(!!s.groups[t.groupId], `tab ${t.id} group`);
+  const inInactive = new Map<string, number>();
+  for (const ws of Object.values(s.workspaces)) {
+    for (const t of ws.inactiveTabIds) {
+      check(!!s.tabs[t], `workspace ${ws.id} inactive tab ${t}`);
+      inInactive.set(t, (inInactive.get(t) ?? 0) + 1);
+    }
+  }
+  for (const t of Object.values(s.tabs)) {
+    check(!!s.groups[t.groupId], `tab ${t.id} group`);
+    const groups = inGroups.get(t.id) ?? [];
+    if (t.status === 'inactive') {
+      check(groups.length === 0 && inInactive.get(t.id) === 1, `inactive tab ${t.id} membership`);
+    } else {
+      check(groups.length === 1 && groups[0] === t.groupId && !inInactive.has(t.id), `tab ${t.id} membership`);
+    }
+  }
   for (const w of Object.values(s.widgets)) check(!!s.workspaces[w.workspaceId], `widget ${w.id} workspace`);
+
+  const placed = new Map<string, number>();
   for (const ws of Object.values(s.workspaces)) {
     check(s.groups[ws.ungroupedId]?.kind === 'ungrouped', `workspace ${ws.id} ungrouped`);
-    for (const t of ws.inactiveTabIds) check(!!s.tabs[t], `workspace ${ws.id} inactive tab ${t}`);
     for (const name of ['tabs', 'frequent'] as const) {
       check(ws.boards[name].length === s.settings.columns, `workspace ${ws.id} ${name} board columns`);
       for (const ref of ws.boards[name].flat()) {
         const target = ref.kind === 'group' ? s.groups[ref.id] : s.widgets[ref.id];
         check(!!target && (ref.kind === 'group' || (target as Widget).kind === ref.kind), `panel ${ref.id}`);
+        check(target!.workspaceId === ws.id, `panel ${ref.id} workspace`);
+        check(ref.kind === 'group' ? name === 'tabs' : ref.kind !== 'links' || name === 'frequent', `panel ${ref.id} board`);
+        placed.set(ref.id, (placed.get(ref.id) ?? 0) + 1);
       }
     }
+  }
+  for (const id of [...Object.keys(s.groups), ...Object.keys(s.widgets)]) {
+    check(placed.get(id) === 1, `panel ${id} placement`);
   }
 }
 
@@ -144,13 +172,18 @@ function sanitize(s: AppState): AppState {
   const keep = (ids: string[]) => ids.filter((i) => !dropped.has(i));
   const cleanGroup = (g: Group): Group => ({ ...g, tabIds: keep(g.tabIds) });
   const cleanWorkspace = (w: Workspace): Workspace => ({ ...w, inactiveTabIds: keep(w.inactiveTabIds) });
-  const cleanUndo = (u: UndoEntry): UndoEntry => ({
+  const cleanUndo = (u: UndoEntry): UndoEntry => {
+    const gone = new Set(dropped);
+    for (const e of u.tabs) if (!isAllowedUrl(e.tab.url)) gone.add(e.tab.id);
+    const without = (ids: string[]) => ids.filter((i) => !gone.has(i));
+    return {
     ...u,
     tabs: u.tabs.filter((e) => isAllowedUrl(e.tab.url)).map((e) => ({ ...e, tab: stripChromeFields(toGhost(e.tab)) })),
-    groups: u.groups.map((e) => ({ ...e, group: cleanGroup(e.group) })),
+    groups: u.groups.map((e) => ({ ...e, group: { ...e.group, tabIds: without(e.group.tabIds) } })),
     widgets: u.widgets.map(cleanWidget),
-    ...(u.workspace ? { workspace: { ...u.workspace, workspace: cleanWorkspace(u.workspace.workspace) } } : {}),
-  });
+    ...(u.workspace ? { workspace: { ...u.workspace, workspace: { ...u.workspace.workspace, inactiveTabIds: without(u.workspace.workspace.inactiveTabIds) } } } : {}),
+    };
+  };
   return {
     ...s,
     tabs,

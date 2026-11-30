@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createInitialState } from '../../src/core/defaults';
 import { isAllowedUrl, parseBackup, serializeBackup } from '../../src/core/schema';
 import type { AppState, Tab, Widget } from '../../src/core/types';
@@ -23,7 +23,7 @@ function stateWith(tabs: Tab[], widgets: Widget[] = []): AppState {
   }
   for (const w of widgets) {
     s.widgets[w.id] = { ...w, workspaceId: ws.id };
-    ws.boards.tabs[1]!.push({ kind: w.kind, id: w.id });
+    (w.kind === 'links' ? ws.boards.frequent[0]! : ws.boards.tabs[1]!).push({ kind: w.kind, id: w.id });
   }
   return s;
 }
@@ -86,7 +86,8 @@ describe('backup', () => {
       [liveTab('t1', '', 'javascript:alert(1)'), liveTab('t2', '', 'https://ok.example/'), liveTab('t3', '', 'data:text/html,x')],
       [widget],
     );
-    s.workspaces[s.activeWorkspaceId]!.inactiveTabIds.push('t1');
+    s.tabs['t4'] = { ...liveTab('t4', s.workspaces[s.activeWorkspaceId]!.ungroupedId, 'javascript:alert(2)'), status: 'inactive' };
+    s.workspaces[s.activeWorkspaceId]!.inactiveTabIds.push('t4');
     const r = parse(s);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -143,4 +144,108 @@ describe('isAllowedUrl', () => {
     ['http://a.b', true], ['file:///c:/x', true], ['chrome-extension://abc/x.html', true], ['about:blank', true],
     ['ftp://a.b', true], ['blob:https://a.b/1', false], ['', false],
   ])('isAllowedUrl(%s)', (u, ok) => expect(isAllowedUrl(u)).toBe(ok));
+});
+
+describe('undo cleanup', () => {
+  it('removes tabs dropped from an undo entry out of its groups and workspace', () => {
+    const s = stateWith([]);
+    const base = createInitialState(ctx);
+    const wsId = s.activeWorkspaceId;
+    const g = { ...s.groups[s.workspaces[wsId]!.ungroupedId]!, id: 'ug', kind: 'normal' as const, tabIds: ['t1', 't2'] };
+    const w = { ...base.workspaces[base.activeWorkspaceId]!, id: 'uw', inactiveTabIds: ['t1', 't2'] };
+    s.undo.push({
+      id: 'u1', at: 1, label: 'x', kind: 'group', widgets: [], workspace: { workspace: w, index: 0 },
+      groups: [{ group: g, column: 0, index: 0 }],
+      tabs: [
+        { tab: liveTab('t1', 'ug', 'javascript:alert(1)'), index: 0 },
+        { tab: liveTab('t2', 'ug', 'https://ok.example/'), index: 1 },
+      ],
+    });
+    const r = parse(s);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const u = r.backup.state.undo[0]!;
+    expect(u.groups[0]!.group.tabIds).toEqual(['t2']);
+    expect(u.workspace!.workspace.inactiveTabIds).toEqual(['t2']);
+  });
+});
+
+describe('membership consistency', () => {
+  const refused = (mutate: (s: AppState) => void) => {
+    const s = stateWith([liveTab('t1', '', 'https://a.example/')], [{
+      id: 'w1', workspaceId: '', kind: 'note', title: 'N', collapsed: false, text: '',
+    }]);
+    mutate(s);
+    expect(parse(s).ok).toBe(false);
+  };
+  const ws = (s: AppState) => s.workspaces[s.activeWorkspaceId]!;
+  const ung = (s: AppState) => s.groups[ws(s).ungroupedId]!;
+
+  it('accepts the consistent baseline', () => {
+    const s = stateWith([liveTab('t1', '', 'https://a.example/')]);
+    expect(parse(s).ok).toBe(true);
+  });
+  it('refuses a tab in two groups', () => refused((s) => {
+    s.groups['g2'] = { ...ung(s), id: 'g2', kind: 'normal', tabIds: ['t1'] };
+    ws(s).boards.tabs[2]!.push({ kind: 'group', id: 'g2' });
+  }));
+  it('refuses a tab in no group', () => refused((s) => { ung(s).tabIds = []; }));
+  it('refuses a tab listed twice in a group', () => refused((s) => { ung(s).tabIds.push('t1'); }));
+  it('refuses a tab whose groupId differs from its group', () => refused((s) => {
+    s.groups['g2'] = { ...ung(s), id: 'g2', kind: 'normal', tabIds: [] };
+    ws(s).boards.tabs[2]!.push({ kind: 'group', id: 'g2' });
+    s.tabs['t1']!.groupId = 'g2';
+  }));
+  it('refuses an inactive tab missing from inactiveTabIds', () => refused((s) => {
+    s.tabs['t1']!.status = 'inactive'; ung(s).tabIds = [];
+  }));
+  it('refuses an inactive tab that is also in a group', () => refused((s) => {
+    s.tabs['t1']!.status = 'inactive'; ws(s).inactiveTabIds.push('t1');
+  }));
+  it('refuses an inactive tab listed twice', () => refused((s) => {
+    s.tabs['t1']!.status = 'inactive'; ung(s).tabIds = []; ws(s).inactiveTabIds.push('t1', 't1');
+  }));
+  it('refuses a group on no board or on two cells', () => {
+    refused((s) => { ws(s).boards.tabs[0] = []; });
+    refused((s) => { ws(s).boards.tabs[1]!.push({ kind: 'group', id: ung(s).id }); });
+  });
+  it('refuses a widget on no board or on two cells', () => {
+    refused((s) => { ws(s).boards.tabs[1] = []; });
+    refused((s) => { ws(s).boards.frequent[0]!.push({ kind: 'note', id: 'w1' }); });
+  });
+  it('refuses a group or widget placed on another workspace', () => refused((s) => {
+    const other = createInitialState({ now: 1, newId: () => `o${++n}` });
+    const o = other.workspaces[other.activeWorkspaceId]!;
+    s.workspaces[o.id] = { ...o, boards: { tabs: [[], [], [], []], frequent: [[], [], [], []] } };
+    s.workspaces[o.id]!.boards.tabs[0]!.push({ kind: 'note', id: 'w1' });
+    s.workspaceOrder.push(o.id);
+    ws(s).boards.tabs[1] = [];
+    s.groups[o.ungroupedId] = { ...other.groups[o.ungroupedId]! };
+    s.groups[o.ungroupedId]!.workspaceId = o.id;
+    s.workspaces[o.id]!.boards.tabs[1]!.push({ kind: 'group', id: o.ungroupedId });
+  }));
+  it('refuses a panel whose kind does not match', () => refused((s) => {
+    ws(s).boards.tabs[1] = [{ kind: 'todo', id: 'w1' }];
+  }));
+  it('refuses links on the tabs board and groups on the frequent board', () => {
+    refused((s) => {
+      s.widgets['w1'] = { id: 'w1', workspaceId: s.activeWorkspaceId, kind: 'links', title: 'L', collapsed: false, links: [], view: { layout: 'list', size: 'M' } };
+      ws(s).boards.tabs[1] = [{ kind: 'links', id: 'w1' }];
+    });
+    refused((s) => {
+      ws(s).boards.tabs[0] = []; ws(s).boards.frequent[0]!.push({ kind: 'group', id: ung(s).id });
+    });
+  });
+  it('refuses workspaceOrder that does not match workspaces exactly', () => {
+    refused((s) => { s.workspaceOrder.push(s.activeWorkspaceId); });
+    refused((s) => { s.workspaceOrder = []; });
+    refused((s) => { s.workspaceOrder = ['nope']; });
+  });
+  it('accepts an inactive tab whose origin points to a deleted group', () => {
+    const s = stateWith([liveTab('t1', '', 'https://a.example/')]);
+    ung(s).tabIds = [];
+    ws(s).inactiveTabIds.push('t1');
+    Object.assign(s.tabs['t1']!, { status: 'inactive', origin: { groupId: 'gone', title: 'G', color: 'blue', kind: 'normal', index: 0 } });
+    expect(parse(s).ok).toBe(true);
+  });
 });

@@ -1,4 +1,4 @@
-﻿import type { AppState, Ctx, View } from './types';
+import type { AppState, Ctx, View } from './types';
 
 export const DEFAULT_VIEW: View = { layout: 'list', size: 'M' };
 

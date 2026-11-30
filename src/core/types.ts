@@ -1,4 +1,4 @@
-﻿export type Id = string;
+export type Id = string;
 export type GroupColor = 'grey' | 'blue' | 'red' | 'yellow' | 'green' | 'pink' | 'purple' | 'cyan' | 'orange';
 export type TabStatus = 'open' | 'asleep' | 'ghost' | 'inactive'; // asleep = real discarded tab; ghost = no real tab
 export interface Origin { groupId: Id; title: string; color: GroupColor; kind: Group['kind']; index: number }
