@@ -34,11 +34,11 @@ export function TopBar() {
       >
         <Star size={14} /><span>Frequent</span>
       </button>
-      <AddWidget board="tabs" workspaceId={workspaceId} />
       <div className="topbar-tools">
         <button className="icon-button" aria-label="New group" title="New group" onClick={() => ui.createGroup(workspaceId)}>
           <FolderPlus size={16} />
         </button>
+        <AddWidget board="tabs" workspaceId={workspaceId} />
         <button
           className="icon-button" aria-label={collapse} title={collapse}
           onClick={() => dispatch({ type: 'setAllCollapsed', workspaceId, board: 'tabs', collapsed: !allCollapsed })}

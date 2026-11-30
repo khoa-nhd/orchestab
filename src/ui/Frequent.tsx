@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Id } from '../core/types';
 import { Board } from './Board';
-import { placeOn, useDragStore, useDropTarget } from './dnd/dragStore';
+import { boxOf, useDragStore, useDropTarget } from './dnd/dragStore';
 import { useAppState } from './useHost';
 import { useUi } from './useUi';
 import { AddWidget } from './widgets/AddWidget';
 import { ImportBookmarks } from './widgets/ImportBookmarks';
 
 const SLIDE = 220; // a little longer than the animation
+const MARK = 6; // from the edges to the mark of a drop
 const TEXT_FIELD = 'input:not([type="checkbox"], [type="file"]), textarea, select, [contenteditable]';
 
 /** The F key opens and closes Frequent, where it is not meant for something else. */
@@ -36,9 +37,13 @@ export function Frequent({ workspaceId }: { workspaceId: Id }) {
   if (open && !filled) setFilled(true);
   useShortcut();
 
-  const dropTarget = useDropTarget((_point, item) => (
-    item.kind === 'tabs' ? placeOn({ kind: 'frequent' }, region.current!.querySelector('.frequent-body')!) : null
-  ));
+  const dropTarget = useDropTarget((_point, item) => {
+    const body = region.current!.querySelector('.frequent-body');
+    if (item.kind !== 'tabs' || !body) return null;
+    const { left, top, width, height } = boxOf(body); // as wide as the window: the mark stays inside of it
+    const box = { left: left + MARK, top: top + MARK, width: width - 2 * MARK, height: height - 2 * MARK };
+    return { target: { kind: 'frequent' }, mark: { kind: 'box', box } };
+  });
   const ref = useCallback((element: HTMLDivElement | null) => {
     region.current = element;
     const forget = dropTarget(element);
