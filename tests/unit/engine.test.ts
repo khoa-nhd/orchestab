@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createInitialState } from '../../src/core/defaults';
 import type { AppState, Command, Settings, Tab } from '../../src/core/types';
 import { Engine } from '../../src/extension/engine';
-import { APP, FakeApi, FakeStorage, NEWTAB, ORIGIN } from './fakeApi';
+import { APP, FakeApi, FakeStorage, mortal, NEWTAB, ORIGIN } from './fakeApi';
 import { checkInvariants } from './invariants';
 
 const MINUTE = 60_000;
@@ -205,6 +205,17 @@ describe('session', () => {
     w.api.add(1, { url: 'https://a.test/' });
     await w.engine.reconcile();
     await w.engine.reconcile(); // Chrome now reports it discarded
+    expect(w.state().tabs.a!.status).toBe('asleep');
+  });
+
+  it('remembers a browser start in the session even if the worker is killed before its first job', async () => {
+    const w = world((api) => { api.add(1, { url: 'https://a.test/' }); api.add(1, { active: true }); }, withTiles(initial(), { id: 'a' }));
+    const body = mortal(w.api, w.storage, 1, 'after the write');
+    new Engine(body.api, body.storage).browserStarted();
+    await vi.waitFor(() => expect(body.isDead()).toBe(true));
+    expect(w.session()).toEqual({ sleepRestored: true });
+    await w.engine.reconcile();
+    await w.engine.reconcile();
     expect(w.state().tabs.a!.status).toBe('asleep');
   });
 
@@ -496,7 +507,91 @@ describe('effects', () => {
     await w.engine.reconcile();
     expect(w.state().tabs[tile.id]!.status).toBe('inactive');
     expect(w.state().undo).toEqual([]);
-    expect(w.session().closing).toEqual([]);
+    expect(w.session().closing).toEqual({});
+  });
+
+  it('gives up on a tab that is still listed 5 s after it was closed, as after "Leave site?"', async () => {
+    const w = await started((api) => { api.add(1, { active: true }); api.add(1); });
+    const tile = w.tiles()[1]!;
+    vi.spyOn(w.api, 'closeTab').mockImplementation(async () => {}); // the user keeps it
+    await w.dispatch({ type: 'closeTabs', tabIds: [tile.id] });
+    const real = Date.now;
+    const now = vi.spyOn(Date, 'now').mockImplementation(() => real() + 4000);
+    await w.engine.reconcile();
+    expect(w.tile(tile.chromeTabId!)).toBeUndefined();
+    now.mockImplementation(() => real() + 5100);
+    await w.engine.reconcile();
+    expect(w.tile(tile.chromeTabId!)).toMatchObject({ status: 'open', url: tile.url });
+    expect(w.tiles()).toHaveLength(2);
+    now.mockImplementation(() => real() + 5200);
+    await w.engine.reconcile();
+    expect(w.tiles()).toHaveLength(2);
+    w.api.userClose(tile.chromeTabId!); // and from now on it is a tab like any other
+    await w.engine.reconcile();
+    expect(w.tiles()).toHaveLength(1);
+  });
+
+  it('looks again by itself when those 5 s are over', async () => {
+    const w = await started((api) => { api.add(1, { active: true }); api.add(1); });
+    const tile = w.tiles()[1]!;
+    vi.spyOn(w.api, 'closeTab').mockImplementation(async () => {});
+    await w.dispatch({ type: 'closeTabs', tabIds: [tile.id] });
+    await vi.waitFor(() => expect(w.tile(tile.chromeTabId!)).toBeDefined(), 8000);
+  }, 10_000);
+
+  it('gives up at once on a closed tab that shows another page', async () => {
+    const w = await started((api) => { api.add(1, { active: true }); api.add(1); });
+    const tile = w.tiles()[1]!;
+    vi.spyOn(w.api, 'closeTab').mockImplementation(async () => {});
+    await w.dispatch({ type: 'stashTabs', tabIds: [tile.id] });
+    w.api.navigate(tile.chromeTabId!, 'https://next.test/');
+    await w.engine.reconcile();
+    expect(w.tile(tile.chromeTabId!)).toMatchObject({ url: 'https://next.test/' });
+    expect(w.state().tabs[tile.id]!.status).toBe('inactive');
+  });
+
+  it('a tab that the worker was killed before closing gets a tile again', async () => {
+    const w = await started((api) => { api.add(1, { active: true }); api.add(1); });
+    const tile = w.tiles()[1]!;
+    vi.spyOn(w.api, 'closeTab').mockImplementation(() => new Promise(() => {}));
+    void w.dispatch({ type: 'closeTabs', tabIds: [tile.id] });
+    await vi.waitFor(() => expect(Object.keys(w.session().closing)).toEqual([String(tile.chromeTabId)]));
+    const restarted = new Engine(w.api, w.storage);
+    w.api.engine = restarted;
+    const real = Date.now;
+    vi.spyOn(Date, 'now').mockImplementation(() => real() + 5100);
+    await restarted.reconcile();
+    expect(w.tile(tile.chromeTabId!)).toMatchObject({ url: tile.url });
+  });
+
+  it('asks Chrome for all tabs a fixed number of times, however many tabs it puts to sleep', async () => {
+    const asked = async (n: number) => {
+      const w = await started((api) => { api.add(1, { active: true }); for (let i = 1; i < n; i++) api.add(1); });
+      const before = w.api.tabQueries;
+      const tabIds = w.tiles().filter((t) => !t.active).map((t) => t.id);
+      expect((await w.dispatch({ type: 'sleepTabs', tabIds })).notices).toEqual([]);
+      const queries = w.api.tabQueries - before;
+      expect(w.count('discardTab')).toBe(n - 1);
+      expect(w.tiles().filter((t) => t.status === 'asleep')).toHaveLength(n - 1);
+      return queries;
+    };
+    const few = await asked(3);
+    expect(few).toBeLessThanOrEqual(3);
+    expect(await asked(400)).toBe(few);
+  }, 60_000);
+
+  it('spares a tab that is activated while others are put to sleep', async () => {
+    const w = await started((api) => { api.add(1, { active: true }); api.add(1); api.add(1); });
+    const [, b, c] = w.tiles();
+    w.api.after.discardTab = () => {
+      w.api.after = {};
+      w.api.chrome.activate(c!.chromeTabId!);
+      w.engine.onTabActivated(c!.chromeTabId!);
+    };
+    const { notices } = await w.dispatch({ type: 'sleepTabs', tabIds: [b!.id, c!.id] });
+    expect(notices).toEqual(["The active tab can't be put to sleep"]);
+    expect(w.count('discardTab')).toBe(1);
+    expect(w.state().tabs[c!.id]!.status).toBe('open');
   });
 
   it('closing a tab that is already gone gives a notice', async () => {
@@ -701,6 +796,137 @@ describe('replaceState', () => {
   });
 });
 
+describe('a worker that is killed', () => {
+  type World = Awaited<ReturnType<typeof started>>;
+  interface Scenario { prepare: () => Promise<World>; act: (engine: Engine, w: World) => Promise<unknown>; check: (w: World) => void }
+  const group = (api: FakeApi, title: string, ...urls: string[]) => {
+    const g = api.chrome.group(urls.map((url) => api.add(1, { url })));
+    Object.assign(api.chrome.groupInfo(g), { title, color: 'red' });
+  };
+  /** Runs `act` in a worker killed at its 1st, 2nd, ... storage write, then lets a new worker take over. */
+  async function killEverywhere({ prepare, act, check }: Scenario) {
+    let points = 0;
+    for (const when of ['after the write', 'before the next write'] as const) {
+      for (let writes = when === 'after the write' ? 1 : 0; ; writes++) {
+        vi.restoreAllMocks();
+        const w = await prepare();
+        const body = mortal(w.api, w.storage, writes, when);
+        w.api.engine = undefined; // Chrome's events reach nobody until the next worker is there
+        const done = act(new Engine(body.api, body.storage), w).then(() => 'done');
+        let poll: ReturnType<typeof setInterval>;
+        const killed = new Promise<string>((resolve) => { poll = setInterval(() => { if (body.isDead()) resolve('killed'); }, 5); });
+        const how = await Promise.race([done, killed]);
+        clearInterval(poll!);
+        if (how === 'done') break;
+        points++;
+        const next = new Engine(w.api, w.storage);
+        w.api.engine = next;
+        await next.reconcile();
+        await next.reconcile();
+        try {
+          checkInvariants(w.state());
+          check(w);
+        } catch (e) {
+          throw new Error(`killed ${when} ${writes}: ${(e as Error).message}`, { cause: e });
+        }
+      }
+    }
+    expect(points).toBeGreaterThan(2);
+  }
+  const eachTabOnce = (w: World) => {
+    const live = w.tiles().filter((t) => t.status !== 'ghost').map((t) => t.chromeTabId!).sort();
+    expect(live).toEqual(w.api.chrome.tabs.filter((t) => w.api.pending.get(t.chromeTabId) !== APP).map((t) => t.chromeTabId).sort());
+  };
+  const named = (w: World, title: string) => Object.values(w.state().groups).filter((g) => g.title === title);
+  const chromeGroups = (w: World) => w.api.chrome.groups.map((g) => [g.title, w.api.chrome.members(g.chromeGroupId).length]);
+  const afterStartup = () => {
+    const real = Date.now;
+    vi.spyOn(Date, 'now').mockImplementation(() => real() + 2 * MINUTE);
+  };
+
+  it('in replaceState duplicates no tab and keeps the Chrome groups', async () => {
+    await killEverywhere({
+      prepare: async () => {
+        const w = await started((api) => { group(api, 'Work', 'https://a.test/', 'https://b.test/'); api.add(1, { url: 'https://c.test/', active: true }); });
+        afterStartup();
+        return w;
+      },
+      act: (engine) => engine.dispatch({
+        type: 'replaceState', state: withTiles(initial(), { id: 'a', groupId: 'Work' }, { id: 'b', groupId: 'Work' }, { id: 'c' }, { id: 'z' }),
+      }),
+      check: (w) => {
+        eachTabOnce(w);
+        expect(w.tiles()).toHaveLength(w.state().tabs.z ? 4 : 3);
+        expect(named(w, 'Work').map((g) => g.tabIds.length)).toEqual([2]);
+        expect(chromeGroups(w)).toEqual([['Work', 2]]);
+      },
+    });
+  }, 60_000);
+
+  it('in selectWorkspace still collapses the groups of the other workspaces', async () => {
+    await killEverywhere({
+      prepare: async () => {
+        const w = await started((api) => { group(api, 'Work', 'https://a.test/'); api.add(1, { active: true }); });
+        await w.dispatch({ type: 'createWorkspace', name: 'Other' });
+        await w.dispatch({ type: 'selectWorkspace', id: 'w1' });
+        return w;
+      },
+      act: (engine, w) => engine.dispatch({ type: 'selectWorkspace', id: w.state().workspaceOrder.at(-1)! }),
+      check: (w) => {
+        expect(w.api.chrome.groups.map((g) => g.collapsed)).toEqual([w.state().activeWorkspaceId !== 'w1']);
+      },
+    });
+  }, 60_000);
+
+  it('while sync is turned on still lets the app win', async () => {
+    await killEverywhere({
+      prepare: async () => {
+        const w = await started((api) => { group(api, 'Work', 'https://a.test/', 'https://b.test/'); api.add(1, { active: true }); });
+        await w.dispatch({ type: 'updateSettings', patch: { syncChromeGroups: false } });
+        w.api.chrome.ungroup([w.api.chrome.tabs.find((t) => t.url === 'https://a.test/')!.chromeTabId]);
+        await w.engine.reconcile();
+        return w;
+      },
+      act: (engine) => engine.dispatch({ type: 'updateSettings', patch: { syncChromeGroups: true } }),
+      check: (w) => {
+        expect(named(w, 'Work').map((g) => g.tabIds.length)).toEqual([2]);
+        if (w.state().settings.syncChromeGroups) expect(chromeGroups(w)).toEqual([['Work', 2]]);
+      },
+    });
+  }, 60_000);
+
+  it('in a fresh start after corrupt data adopts the Chrome groups again', async () => {
+    await killEverywhere({
+      prepare: async () => {
+        const w = await started((api) => { group(api, 'Work', 'https://a.test/', 'https://b.test/'); api.add(1, { active: true }); });
+        w.storage.local.data.state = 'garbage';
+        return w;
+      },
+      act: (engine) => engine.reconcile(),
+      check: (w) => {
+        eachTabOnce(w);
+        expect(named(w, 'Work').map((g) => g.tabIds.length)).toEqual([2]);
+        expect(chromeGroups(w)).toEqual([['Work', 2]]);
+      },
+    });
+  }, 60_000);
+
+  it('a query that fails once during replaceState duplicates no tab', async () => {
+    const w = await started((api) => { api.add(1, { url: 'https://a.test/', active: true }); api.add(1, { url: 'https://b.test/' }); });
+    afterStartup();
+    w.api.before.tabs = () => { w.api.before = {}; throw new Error('once'); };
+    const { notices } = await w.dispatch({ type: 'replaceState', state: withTiles(initial(), { id: 'a' }, { id: 'b' }, { id: 'z' }) });
+    expect(notices).toHaveLength(1);
+    await w.engine.reconcile();
+    expect(w.tiles().map((t) => `${t.id} ${t.status}`).sort()).toEqual(['a open', 'b open', 'z ghost']);
+    expect(w.count('discardTab')).toBe(0);
+    w.api.add(1, { url: 'https://z.test/' }); // the matching by address ended with that reconcile
+    await w.engine.reconcile();
+    expect(w.state().tabs.z!.status).toBe('ghost');
+    expect(w.tiles()).toHaveLength(4);
+  });
+});
+
 describe('autopilot', () => {
   const old = (minutes: number) => Date.now() - minutes * MINUTE;
   const live = (id: string, chromeTabId: number, lastActiveAt: number): Parameters<typeof withTiles>[1] => ({ id, chromeTabId, lastActiveAt, url: `https://${id}.test/` });
@@ -768,6 +994,22 @@ describe('unsaved text', () => {
     expect(w.state().tabs[a!.id]!.dirty).toBe(false);
     await w.engine.setDirty(12345, true);
     expect(w.tiles().some((t) => t.dirty)).toBe(false);
+  });
+
+  it('keeps the flag when the address change it comes with has not been taken in yet', async () => {
+    const w = await started((api) => { api.add(1); });
+    const tile = w.tiles()[0]!;
+    Object.assign(w.api.chrome.tab(tile.chromeTabId!), { url: 'https://moved.test/' }); // not reconciled yet
+    await w.engine.setDirty(tile.chromeTabId!, true);
+    await w.engine.reconcile();
+    expect(w.state().tabs[tile.id]).toMatchObject({ url: 'https://moved.test/', dirty: true });
+  });
+
+  it('flags a tab even when Chrome cannot be asked', async () => {
+    const w = await started((api) => { api.add(1); });
+    w.api.before.tabs = () => { throw new Error('no'); };
+    await w.engine.setDirty(w.tiles()[0]!.chromeTabId!, true);
+    expect(w.tiles()[0]!.dirty).toBe(true);
   });
 
   it('flags a tab that has no tile yet', async () => {

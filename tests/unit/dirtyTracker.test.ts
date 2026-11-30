@@ -69,6 +69,38 @@ describe('dirtyTracker', () => {
     expect(sent).toEqual([{ type: 'dirty', value: true }]);
   });
 
+  it('sends true again on the first input after the address changed', () => {
+    const el = html('<textarea></textarea>');
+    type(el);
+    history.pushState(null, '', '#two');
+    expect(sent).toHaveLength(1);
+    type(el);
+    type(el);
+    expect(sent).toEqual([{ type: 'dirty', value: true }, { type: 'dirty', value: true }]);
+    history.pushState(null, '', '#three');
+    type(html('<div></div>')); // nothing that can be unsaved
+    expect(sent).toHaveLength(2);
+  });
+
+  it('sends true again when the page comes back from the back/forward cache with unsaved text', () => {
+    const show = (persisted: boolean) => window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }));
+    show(true);
+    expect(sent).toEqual([]);
+    type(html('<textarea></textarea>'));
+    show(false);
+    expect(sent).toHaveLength(1);
+    show(true);
+    expect(sent).toEqual([{ type: 'dirty', value: true }, { type: 'dirty', value: true }]);
+    document.dispatchEvent(new Event('submit'));
+    show(true);
+    expect(sent).toHaveLength(3);
+    expect(sent.at(-1)).toEqual({ type: 'dirty', value: false });
+    type(html('<textarea></textarea>'));
+    stop();
+    show(true);
+    expect(sent).toHaveLength(4);
+  });
+
   it('survives a send that throws after the extension was reloaded', () => {
     stop();
     stop = trackDirty(document, () => { throw new Error('Extension context invalidated.'); });

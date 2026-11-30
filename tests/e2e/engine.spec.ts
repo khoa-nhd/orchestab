@@ -82,7 +82,7 @@ test('closing the browser context and relaunching the same profile keeps every t
   const first = await launch();
   await open(first, site, 'kept-a', 'kept-b', 'kept-c');
   const before = Object.keys((await first.state())!.tabs).sort();
-  await first.context.close();
+  await first.quit();
   const second = await launch();
   const app = await second.openApp();
   for (const title of ['kept-a', 'kept-b', 'kept-c']) {
@@ -96,7 +96,7 @@ test('tabs that Chrome restores get their old tiles back', async ({ launch, site
   const first = await launch();
   await open(first, site, 'back-a', 'back-b');
   const before = Object.keys((await first.state())!.tabs).sort();
-  await first.context.close();
+  await first.quit();
   const second = await launch(['--restore-last-session']);
   const app = await second.openApp();
   for (const title of ['back-a', 'back-b']) await expect(tile(app, title)).toHaveAttribute('data-status', /open|asleep/);
@@ -189,6 +189,17 @@ test('typing marks the tile as unsaved, a password does not, and the page cannot
     return result!.result;
   }, chromeTabId!);
   expect(answer).toBe('refused');
+  const storage = await b.worker.evaluate(async (tabId) => {
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => Promise.all([
+        chrome.storage.local.get(null).then(() => 'read', (e) => String(e)),
+        chrome.storage.local.set({ state: 'garbage' }).then(() => 'written', (e) => String(e)),
+      ]),
+    });
+    return result!.result;
+  }, chromeTabId!);
+  expect(storage).toEqual([expect.stringContaining('not allowed'), expect.stringContaining('not allowed')]);
   expect(Object.values((await b.state())!.workspaces).map((w) => w.name)).toEqual(['Main']);
 });
 

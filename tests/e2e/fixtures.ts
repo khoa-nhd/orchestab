@@ -20,10 +20,20 @@ export class Browser {
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
     const browser = new Browser(context, worker);
     // The pinned app tab opens by itself: it must not be taken for a page a test opens.
-    // On a relaunch Chrome reopens it before --load-extension has installed the extension again, and shows an error page.
-    const appTab = [`${browser.origin}/app.html`, 'chrome-error://chromewebdata/'];
-    await expect.poll(() => context.pages().some((p) => appTab.includes(p.url()))).toBe(true);
+    await expect.poll(() => context.pages().some((p) => p.url() === `${browser.origin}/app.html`)).toBe(true);
     return browser;
+  }
+
+  /**
+   * Quits the browser. Chrome reopens pinned tabs at the next launch, before --load-extension has installed the
+   * extension again: the app tab is then a blocked page, and Playwright can wait for it for ever. So it goes first.
+   */
+  async quit(): Promise<void> {
+    await this.worker.evaluate(async () => {
+      const pinned = await chrome.tabs.query({ pinned: true });
+      await chrome.tabs.remove(pinned.map((t) => t.id!));
+    });
+    await this.context.close();
   }
 
   get origin(): string {

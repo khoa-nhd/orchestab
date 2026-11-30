@@ -15,6 +15,7 @@ const RETRY = 500;
 const MAX_RETRY = 10_000;
 const STARTUP = 60_000;
 const NAVIGATION = 10_000;
+const CLOSING = 5_000;
 const SYNC_ROUNDS = 3;
 const MAX_NOTICES = 5;
 const REPEAT = 60 * 60_000;
@@ -24,7 +25,8 @@ interface Session {
   started: boolean; startupUntil: number; sleepRestored: boolean;
   sync: SyncMemory; appWins: boolean; workspaceChanged: boolean; // the flags stay set until a sync went through
   pinnedWindows: number[]; // windows that have had their app tab
-  closing: number[]; // tabs the engine closed, until Chrome stops listing them
+  closing: Record<number, { since: number; url: string }>; // tabs the engine closed, until Chrome stops listing them
+  matchPending: boolean; // the state was replaced: its tiles have yet to be matched to the open tabs by address
   pendingNewTab: Record<number, number>; // New Tab pages sent to a tile's address, with the time
 }
 export interface Notice { at: number; message: string }
@@ -45,7 +47,7 @@ const delay = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolv
 
 const freshSession = (): Session => ({
   started: false, startupUntil: 0, sleepRestored: false, sync: structuredClone(emptyMemory), appWins: false,
-  workspaceChanged: false, pinnedWindows: [], closing: [], pendingNewTab: {},
+  workspaceChanged: false, pinnedWindows: [], closing: {}, matchPending: false, pendingNewTab: {},
 });
 
 function nameOf(t: Tab): string {
@@ -57,17 +59,21 @@ function isPassing(error: unknown): boolean {
   return /cannot be edited right now|no window with id/i.test(String(error));
 }
 
+/** The address of a tab, or the one it is on its way to. */
+function addressOf(t: ChromeTab): string {
+  return t.url || t.pendingUrl || '';
+}
+
 /** The session memory of a tab follows the tab to its new id. */
 function moveMemory(session: Session, from: number, to: number): void {
-  const { sync, pendingNewTab } = session;
-  for (const record of [sync.membership, sync.windows, pendingNewTab] as Record<number, number>[]) {
+  const { sync, pendingNewTab, closing } = session;
+  for (const record of [sync.membership, sync.windows, pendingNewTab, closing] as Record<number, unknown>[]) {
     if (record[from] === undefined) continue;
     record[to] = record[from];
     delete record[from];
   }
   const swap = (id: number) => (id === from ? to : id);
   for (const [group, ids] of Object.entries(sync.order)) sync.order[Number(group)] = ids.map(swap);
-  session.closing = session.closing.map(swap);
 }
 
 /**
@@ -79,11 +85,13 @@ export class Engine {
   private removed = new Map<number, boolean>(); // chromeTabId -> closed by the user
   private replaced: [oldId: number, newId: number][] = [];
   private readonly born = Date.now();
+  private activated = new Set<number>(); // tabs activated since the last tab query of discard()
   private browserStart = false;
   private failures = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private firstEventAt = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private closingTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly api: ChromeApi, private readonly storage: StorageApi) {}
 
@@ -105,6 +113,11 @@ export class Engine {
     this.schedule();
   }
 
+  onTabActivated(chromeTabId: number): void {
+    this.activated.add(chromeTabId);
+    this.schedule();
+  }
+
   onTabReplaced(addedTabId: number, removedTabId: number): void {
     this.replaced.push([removedTabId, addedTabId]);
     this.schedule();
@@ -113,6 +126,7 @@ export class Engine {
   /** The browser has started, as opposed to the extension being installed, updated or reloaded. */
   browserStarted(): void {
     this.browserStart = true;
+    this.queue = this.queue.then(() => this.storage.session.set({ sleepRestored: true })).catch(() => {}); // the field remains
     this.schedule();
   }
 
@@ -141,9 +155,13 @@ export class Engine {
 
   async setDirty(chromeTabId: number, value: boolean): Promise<void> {
     await this.runInBackground(async (job) => {
-      const find = () => Object.values(job.state.tabs).find((t) => isLive(t) && t.chromeTabId === chromeTabId);
-      if (!find()) await this.settle(job);
-      const t = find();
+      // First, or an address change that is still to be taken in would clear the flag again.
+      try {
+        await this.settle(job);
+      } catch (e) {
+        this.fail(job, "Chrome's tabs couldn't be read", e);
+      }
+      const t = Object.values(job.state.tabs).find((x) => isLive(x) && x.chromeTabId === chromeTabId);
       if (t && t.dirty !== value) this.patchTab(job, t.id, { dirty: value });
     });
   }
@@ -236,8 +254,12 @@ export class Engine {
       state: state ?? createInitialState(this.ctx()), savedState: state, session, savedSession: JSON.stringify(session),
       notices, failed: false,
     };
-    if (!session.started) await this.startSession(job);
-    else if (this.browserStart) session.sleepRestored = true; // reported after the first job
+    if (!session.started) {
+      await this.startSession(job);
+    } else if (!state) {
+      session.sync = structuredClone(emptyMemory); // it speaks of groups that are gone
+      await this.saveSession(job);
+    }
     return job;
   }
 
@@ -248,7 +270,7 @@ export class Engine {
     await this.saveState(job); // first: without it a tile could take a tab of this session for its own
     job.session.started = true;
     job.session.startupUntil = Date.now() + STARTUP;
-    job.session.sleepRestored = this.browserStart;
+    job.session.sleepRestored ||= this.browserStart;
     await this.commit(job);
     await this.settle(job);
   }
@@ -259,12 +281,16 @@ export class Engine {
     job.savedState = job.state;
   }
 
-  private async commit(job: Job): Promise<void> {
-    await this.saveState(job);
+  private async saveSession(job: Job): Promise<void> {
     const session = JSON.stringify(job.session);
     if (session === job.savedSession) return;
     await this.storage.session.set({ ...job.session });
     job.savedSession = session;
+  }
+
+  private async commit(job: Job): Promise<void> {
+    await this.saveState(job);
+    await this.saveSession(job);
   }
 
   private patchTab(job: Job, id: Id, patch: Partial<Tab>): void {
@@ -289,10 +315,8 @@ export class Engine {
   // Commands
 
   private async handle(job: Job, command: Command, sender?: Ctx['sender']): Promise<void> {
-    const { activeWorkspaceId, settings: before } = job.state;
     let toRun = command;
-    const replacing = command.type === 'replaceState';
-    if (replacing) {
+    if (command.type === 'replaceState') {
       const checked = parseBackup(JSON.stringify({ app: 'orchestab', state: command.state }));
       if (!checked.ok) {
         job.notices.push(checked.error);
@@ -302,19 +326,26 @@ export class Engine {
       toRun = { type: 'replaceState', state: checked.backup.state };
     }
     await this.execute(job, toRun, sender);
-    const { state: { settings: now }, session } = job;
-    if (job.state.activeWorkspaceId !== activeWorkspaceId) session.workspaceChanged = true;
-    if (replacing || (now.syncChromeGroups && !before.syncChromeGroups)) {
+    await this.settle(job);
+  }
+
+  /** What the next settle has to know about a command's change. It stays in the session until that has succeeded. */
+  private async announce(job: Job, command: Command, next: AppState): Promise<void> {
+    const { state: { activeWorkspaceId, settings: before }, session } = job;
+    const replacing = command.type === 'replaceState';
+    if (next.activeWorkspaceId !== activeWorkspaceId) session.workspaceChanged = true;
+    if (replacing || (next.settings.syncChromeGroups && !before.syncChromeGroups)) {
       session.sync = structuredClone(emptyMemory);
       session.appWins = !replacing;
     }
-    if (now.pinAppTab && !before.pinAppTab) session.pinnedWindows = [];
-    await this.commit(job);
-    await this.settle(job, replacing ? { startup: true, sleepRestored: false } : {});
+    if (replacing) session.matchPending = true;
+    if (next.settings.pinAppTab && !before.pinAppTab) session.pinnedWindows = [];
+    await this.saveSession(job); // before the state: the worker can be killed between the two
   }
 
   private async execute(job: Job, command: Command, sender?: Ctx['sender'], autopilot = false): Promise<void> {
     const { state, effects } = apply(job.state, command, this.ctx(sender));
+    await this.announce(job, command, state);
     job.state = state;
     await this.commit(job);
     await this.perform(job, effects, autopilot);
@@ -332,7 +363,7 @@ export class Engine {
         case 'create': await this.create(job, e); break;
         case 'navigate': await this.navigate(job, e); break;
         case 'close': await this.close(job, e.tabs.flatMap((t) => t.chromeTabId ?? [])); break;
-        case 'closeChromeTab': if (activated) await this.closeTabs(job, [e.chromeTabId]); break;
+        case 'closeChromeTab': if (activated) await this.close(job, [e.chromeTabId], true); break;
         case 'discard': await this.discard(job, e.tabs, autopilot); break;
       }
     }
@@ -379,7 +410,7 @@ export class Engine {
   }
 
   /** Closes tabs for good, leaving an app tab in a window that would be empty: closing it could quit Chrome. */
-  private async close(job: Job, ids: number[]): Promise<void> {
+  private async close(job: Job, ids: number[], windowsToo = false): Promise<void> {
     if (ids.length === 0) return;
     let raw: ChromeTab[];
     try {
@@ -388,10 +419,10 @@ export class Engine {
       this.fail(job, "Some tabs couldn't be closed", e);
       return;
     }
-    const going = new Set([...ids, ...job.session.closing]);
+    const going = new Set([...ids, ...Object.keys(job.session.closing).map(Number)]);
     const spared = new Set<number>();
     for (const windowId of new Set(raw.filter((t) => ids.includes(t.id)).map((t) => t.windowId))) {
-      if (raw.some((t) => t.windowId === windowId && !going.has(t.id))) continue;
+      if (windowsToo || raw.some((t) => t.windowId === windowId && !going.has(t.id))) continue;
       try {
         await this.createAppTab(job, windowId, false);
       } catch (e) {
@@ -399,30 +430,32 @@ export class Engine {
         for (const t of raw) if (t.windowId === windowId) spared.add(t.id);
       }
     }
-    await this.closeTabs(job, ids.filter((id) => !spared.has(id)));
-  }
-
-  private async closeTabs(job: Job, ids: number[]): Promise<void> {
-    job.session.closing.push(...ids);
+    const closing = ids.filter((id) => !spared.has(id));
+    const since = Date.now();
+    for (const t of raw) if (closing.includes(t.id)) job.session.closing[t.id] = { since, url: addressOf(t) };
     await this.commit(job);
-    await Promise.all(ids.map(async (id) => {
+    await Promise.all(closing.map(async (id) => {
       try {
         await this.api.closeTab(id);
       } catch (e) {
-        job.session.closing = job.session.closing.filter((x) => x !== id);
+        delete job.session.closing[id];
         this.fail(job, "Some tabs couldn't be closed", e);
       }
     }));
   }
 
   private async discard(job: Job, tabs: Tab[], autopilot: boolean): Promise<void> {
+    this.activated.clear();
+    const raw = await this.api.tabs().catch(() => undefined);
+    const byId = new Map(raw?.map((t) => [t.id, t]));
     for (const t of tabs) {
       const { chromeTabId } = t;
       if (chromeTabId === undefined) continue;
       let active = false;
       try {
-        const now = (await this.api.tabs()).find((x) => x.id === chromeTabId); // Chrome would discard an active tab too
-        active = now?.active ?? false;
+        if (!raw) throw new Error("Chrome's tabs could not be read");
+        const now = byId.get(chromeTabId);
+        active = (now?.active ?? false) || this.activated.has(chromeTabId); // Chrome would discard an active tab too
         if (active) throw new Error('The tab is active');
         if (now?.discarded) continue;
         if (now?.url === '') throw new Error('The tab has no page yet'); // it could lose its address
@@ -443,17 +476,20 @@ export class Engine {
   private async settle(job: Job, info: Partial<IngestInfo> = {}): Promise<void> {
     const seen = await this.observe(job);
     let view: View = seen;
-    const startup = Date.now() < job.session.startupUntil;
+    const { matchPending } = job.session;
+    const startup = matchPending || Date.now() < job.session.startupUntil;
     for (const [from, to] of seen.replaced) moveMemory(job.session, from, to);
     const { state, effects } = ingest(job.state, view.snap, {
       closedByUser: [...seen.closedByUser, ...info.closedByUser ?? []],
       replaced: [...seen.replaced, ...info.replaced ?? []],
       hidden: [...view.hidden, ...info.hidden ?? []],
       startup: info.startup ?? startup,
-      sleepRestored: info.sleepRestored ?? (startup && job.session.sleepRestored),
+      sleepRestored: info.sleepRestored ?? (startup && !matchPending && job.session.sleepRestored),
     }, this.ctx());
     job.state = state;
-    await this.commit(job);
+    await this.saveState(job);
+    job.session.matchPending = false;
+    await this.saveSession(job);
     for (const id of seen.removed) this.removed.delete(id);
     this.replaced.splice(0, seen.replaced.length);
     if (effects.length > 0) {
@@ -471,20 +507,32 @@ export class Engine {
     const raw = await this.api.tabs();
     const groups = await this.api.groups();
     const byId = new Map(raw.map((t) => [t.id, t]));
-    session.closing = session.closing.filter((id) => byId.has(id));
+    this.giveUpClosing(session, byId);
     for (const [key, since] of Object.entries(session.pendingNewTab)) {
       const t = byId.get(Number(key));
       const waiting = t && isHiddenUrl(t.url, this.api.origin) && (t.pendingUrl || Date.now() - since < NAVIGATION);
       if (!waiting) delete session.pendingNewTab[Number(key)];
     }
-    const closing = new Set(session.closing);
-    const rest = raw.filter((t) => !closing.has(t.id));
+    const rest = raw.filter((t) => !session.closing[t.id]);
     return { raw, ...toSnapshot(rest, groups, this.api.origin, (id) => session.pendingNewTab[id] !== undefined) };
+  }
+
+  /** A closed tab that is still there gets a tile again: its page may have asked the user to stay. */
+  private giveUpClosing(session: Session, byId: Map<number, ChromeTab>): void {
+    const now = Date.now();
+    let next = Infinity;
+    for (const [key, { since, url }] of Object.entries(session.closing)) {
+      const t = byId.get(Number(key));
+      if (!t || addressOf(t) !== url || now - since >= CLOSING) delete session.closing[Number(key)];
+      else next = Math.min(next, since + CLOSING - now);
+    }
+    clearTimeout(this.closingTimer);
+    if (next < Infinity) this.closingTimer = setTimeout(() => void this.reconcile(), next);
   }
 
   /** The same, with the events that explain it. An event can arrive later than the snapshot that shows its result. */
   private async observe(job: Job): Promise<View & { removed: number[]; closedByUser: number[]; replaced: [number, number][] }> {
-    const closing = new Set(job.session.closing);
+    const closing = new Set(Object.keys(job.session.closing).map(Number));
     for (let attempt = 0; ; attempt++) {
       const view = await this.look(job);
       const listed = new Set(view.raw.map((t) => t.id));

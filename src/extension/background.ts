@@ -5,17 +5,21 @@ import { handleMessage } from './messages';
 
 z.config({ jitless: true }); // the extension's CSP refuses code made at run time
 
+// Content scripts can read and write storage.local unless told otherwise; nothing here is their business.
+void chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
+
 const TICK = 'tick';
 const api = createChromeApi();
 const engine = new Engine(api, chrome.storage);
 const schedule = () => engine.schedule();
 
 for (const event of [
-  chrome.tabs.onCreated, chrome.tabs.onUpdated, chrome.tabs.onMoved, chrome.tabs.onActivated, chrome.tabs.onAttached, chrome.tabs.onDetached,
+  chrome.tabs.onCreated, chrome.tabs.onUpdated, chrome.tabs.onMoved, chrome.tabs.onAttached, chrome.tabs.onDetached,
   chrome.tabGroups.onCreated, chrome.tabGroups.onUpdated, chrome.tabGroups.onMoved, chrome.tabGroups.onRemoved,
   chrome.windows.onCreated, chrome.windows.onRemoved,
 ] as { addListener(listener: () => void): void }[]) event.addListener(schedule);
 chrome.tabs.onRemoved.addListener((id, info) => engine.onTabRemoved(id, info.isWindowClosing));
+chrome.tabs.onActivated.addListener(({ tabId }) => engine.onTabActivated(tabId));
 chrome.tabs.onReplaced.addListener((added, removed) => engine.onTabReplaced(added, removed));
 
 chrome.runtime.onStartup.addListener(() => engine.browserStarted());

@@ -37,6 +37,31 @@ export class FakeStorage implements StorageApi {
   session = new FakeArea();
 }
 
+/** A worker that can be killed: from then on none of its storage or Chrome calls happens or answers. */
+export function mortal(api: FakeApi, storage: FakeStorage, writesLeft: number, when: 'after the write' | 'before the next write') {
+  let left = writesLeft;
+  let dead = false;
+  const never = () => new Promise<never>(() => {});
+  const area = (a: FakeArea) => ({
+    get: (key: string | null) => (dead ? never() : a.get(key)),
+    set: async (items: Record<string, unknown>) => {
+      if (when === 'before the next write' && left === 0) dead = true;
+      if (dead) return never();
+      left--;
+      await a.set(items);
+      if (when === 'after the write' && left === 0) dead = true;
+      if (dead) return never();
+    },
+  });
+  const guarded = new Proxy(api, {
+    get(target, key) {
+      const value = Reflect.get(target, key) as unknown;
+      return typeof value === 'function' ? (...args: unknown[]) => (dead ? never() : value.apply(target, args)) : value;
+    },
+  });
+  return { api: guarded, storage: { local: area(storage.local), session: area(storage.session) }, isDead: () => dead };
+}
+
 type Method = Exclude<keyof ChromeApi, 'origin'>;
 type Hooks = Partial<Record<Method, (...args: any[]) => void | Promise<void>>>;
 
@@ -47,6 +72,7 @@ export class FakeApi implements ChromeApi {
   chrome = new FakeChrome({ tabs: [], groups: [] });
   pending = new Map<number, string>(); // chromeTabId -> pendingUrl
   calls: string[] = [];
+  tabQueries = 0;
   focused: number[] = [];
   /** Throws to make a call fail; may also do something first. */
   before: Hooks = {};
@@ -98,6 +124,7 @@ export class FakeApi implements ChromeApi {
   }
 
   async tabs(): Promise<ChromeTab[]> {
+    this.tabQueries++;
     await turn();
     await this.before.tabs?.();
     const tabs = this.chrome.snapshot().tabs.sort((a, b) => a.windowId - b.windowId || a.index - b.index).map((t) => {
