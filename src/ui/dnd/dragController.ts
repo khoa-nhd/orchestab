@@ -13,7 +13,7 @@ import type { SelectionStore } from './useSelection';
 const HOVER = 500;
 const FOCUS_FOR = 1_500; // as long as an expected state may be shown
 const TOP = 72; // below the top bar: a place chosen with the keyboard stays clear of the edges
-const BOTTOM = 64;
+const BOTTOM = 84;
 
 type Source = Exclude<Dragged, { kind: 'tabs' }> | { kind: 'tab'; id: Id };
 
@@ -32,6 +32,7 @@ function sourceAt(element: Element): { source: Source; node: HTMLElement } | nul
   return panel ? { source: { kind: 'panel', panel }, node: header } : null;
 }
 
+const nameOf = ({ title, count }: Card) => (count > 1 ? `${count} tabs` : title);
 const isKeyboard = (e: Event): e is KeyboardEvent => 'key' in e;
 const tileOf = (id: Id) => document.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(id)}"]`);
 
@@ -43,6 +44,7 @@ export class DragController {
   private stop: Stop | null = null; // of the keyboard
   private hover: { id: Id; timer: ReturnType<typeof setTimeout> } | null = null;
   private refocus: Id | null = null;
+  private stopFocusing: (() => void) | null = null;
   private outcome = '';
   private release: (() => void) | null = null;
 
@@ -57,6 +59,7 @@ export class DragController {
   /** A press that may become a drag: gives the element that is picked up, or null. */
   press(event: PointerEvent | KeyboardEvent): HTMLElement | null {
     if (this.store.item) return null;
+    this.stopFocusing?.();
     const target = event.target as Element;
     const found = sourceAt(target);
     if (!found || (isKeyboard(event) && (found.source.kind !== 'tab' || found.node !== target))) return null;
@@ -103,7 +106,7 @@ export class DragController {
     const state = this.host.getState();
     const commands = placement ? this.commandsFor(state, item, placement.target) : [];
     const moved = placement && commands.length > 0;
-    this.finish(moved ? describeDrop(state, card.title, placement.target) : 'Nothing was moved.');
+    this.finish(moved ? describeDrop(state, nameOf(card), placement.target) : 'Nothing was moved.');
     if (moved) this.drop(commands);
     this.keepFocus();
     if (moved && item.kind === 'tabs') this.settle(item.ids);
@@ -114,7 +117,7 @@ export class DragController {
   }
 
   readonly announcements = {
-    onDragStart: () => `Picked up ${this.store.card?.title ?? 'nothing'}.`,
+    onDragStart: () => `Picked up ${this.store.card ? nameOf(this.store.card) : 'nothing'}.`,
     onDragMove: () => {
       const { item, placement } = this.store;
       return item ? describePlace(this.host.getState(), item, placement?.target) : undefined;
@@ -132,7 +135,7 @@ export class DragController {
     if (item.kind === 'tabs') {
       const pressed = this.pressed?.kind === 'tab' ? state.tabs[this.pressed.id] : undefined;
       const count = item.ids.length;
-      return pressed ? { title: count > 1 ? `${count} tabs` : tabTitle(pressed), url: pressed.url, count } : null;
+      return pressed ? { title: tabTitle(pressed), url: pressed.url, count } : null;
     }
     if (item.kind === 'workspace') {
       const workspace = state.workspaces[item.id];
@@ -232,13 +235,15 @@ export class DragController {
       this.update();
     };
     const update = () => this.update();
-    const up = () => setTimeout(() => {
-      // Released before dnd-kit knew of the drag, which then never ends it.
-      if (this.point && !listening.signal.aborted) this.cancel();
+    // What comes before dnd-kit has rendered the start of a drag ends it there, but says so to nobody.
+    const after = (finish: () => void) => () => setTimeout(() => {
+      if (this.point && !listening.signal.aborted) finish();
     });
+    const cancel = after(() => this.cancel());
     window.addEventListener('pointermove', move, options);
-    window.addEventListener('pointerup', up, options);
-    window.addEventListener('pointercancel', up, options);
+    window.addEventListener('pointerup', after(() => this.end()), options);
+    for (const type of ['pointercancel', 'resize', 'visibilitychange']) window.addEventListener(type, cancel, options);
+    window.addEventListener('keydown', (e) => { if (e.code === 'Escape') cancel(); }, options);
     window.addEventListener('scroll', update, options);
     if (!at) {
       // Space held down would drop at once; Tab would leave the tile behind.
@@ -266,7 +271,12 @@ export class DragController {
     });
     focus();
     const unsubscribe = this.host.subscribe(focus);
-    setTimeout(unsubscribe, FOCUS_FOR);
+    const timer = setTimeout(() => this.stopFocusing?.(), FOCUS_FOR);
+    this.stopFocusing = () => {
+      unsubscribe();
+      clearTimeout(timer);
+      this.stopFocusing = null;
+    };
   }
 
   /** The dropped tiles come to rest. */

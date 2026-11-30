@@ -3,13 +3,14 @@
 /* Nothing is selected as text by a marquee or a drag; fields stay as they are. */
 main, .topbar { user-select: none; }
 main { min-height: calc(100vh - 48px); }
-.board { min-height: calc(100vh - 48px); align-items: stretch; }
+.board { min-height: calc(100vh - 48px); align-items: stretch; padding-bottom: 76px; } /* room for the Inactive bar */
 
 /* While something is dragged */
 
 :root[data-dragging], :root[data-dragging] * { cursor: grabbing !important; }
 :root[data-dragging] :is(.tile-close, .panel-actions) { visibility: hidden; }
-:root[data-dragging] .tile:hover .tile-main { background: none; }
+:root[data-dragging] .tile:not([data-selected]):hover .tile-main { background: none; }
+:root[data-dragging] .tiles:is([data-layout='list'], [data-layout='text']) .tile:hover .tile-main { padding-right: 8px; }
 :is(.tile, .panel, .workspace-tab)[data-dragged] { opacity: .4; }
 
 .drag-card {

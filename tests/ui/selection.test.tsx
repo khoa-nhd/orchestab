@@ -433,6 +433,25 @@ describe('dragging', () => {
     expect(card()).toBeNull();
   });
 
+  it('Space picks a focused tile up; keys that follow at once belong to the drag, later ones do not', async () => {
+    const { host } = renderApp(board());
+    tile('a1').focus();
+    const key = (code: string, init: object = {}) => fireEvent.keyDown(document.activeElement!, { key: code === 'Space' ? ' ' : code, code, ...init });
+    key('Space');
+    expect(card()!.textContent).toContain('Title a1');
+    key('Space', { repeat: true }); // held down
+    key('Delete');
+    expect(card()).not.toBeNull();
+    key('Escape');
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 10); }); });
+    expect(card()).toBeNull();
+    expect(key('Enter')).toBe(true); // not prevented: it opens the tab
+    expect(host.sent).toEqual([]);
+    button('Main').focus();
+    key('Space');
+    expect(card()).toBeNull();
+  });
+
   it('says what happens, for those who cannot see it', async () => {
     renderApp(board());
     expect(tile('a1').getAttribute('aria-describedby')).toBe('drag-help');

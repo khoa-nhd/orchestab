@@ -1,15 +1,16 @@
-import { DndContext, KeyboardSensor, PointerSensor, useDraggable, useSensor, useSensors } from '@dnd-kit/core';
+import { DndContext, PointerSensor, useDraggable, useSensor, useSensors } from '@dnd-kit/core';
 import { useEffect, useMemo, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useDispatch, useDrop, useHost } from '../useHost';
 import { DragController } from './dragController';
 import { DragLayer } from './DragLayer';
 import { DragContext } from './dragStore';
+import { tileKeyboardSensor } from './TileKeyboardSensor';
 import { useSelectionStore } from './useSelection';
 
 const POINTER = { activationConstraint: { distance: 6 } };
 const KEYS = { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] };
-/** The topmost and lowest tenth of the window scroll it. */
-const AUTO_SCROLL = { layoutShiftCompensation: false, threshold: { x: 0.05, y: 0.1 } };
+/** The topmost and lowest fifth of the window scroll it, faster towards the edge: the Inactive bar lies there too. */
+const AUTO_SCROLL = { layoutShiftCompensation: false, threshold: { x: 0.05, y: 0.2 } };
 const INSTRUCTIONS = {
   draggable: 'To move a tab, press Space, choose a place with the arrow keys and press Space again. Escape cancels.',
 };
@@ -33,7 +34,7 @@ export function DndProvider({ children }: { children: ReactNode }) {
   const accessibility = useMemo(() => ({
     announcements: controller.announcements, screenReaderInstructions: INSTRUCTIONS, restoreFocus: false,
   }), [controller]);
-  const sensors = useSensors(useSensor(PointerSensor, POINTER), useSensor(KeyboardSensor, keyboard));
+  const sensors = useSensors(useSensor(PointerSensor, POINTER), useSensor(tileKeyboardSensor, keyboard));
   const { store } = controller;
 
   useEffect(() => {
