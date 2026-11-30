@@ -1,0 +1,181 @@
+﻿import { z } from 'zod';
+import type { AppState, Backup, Group, Tab, UndoEntry, Widget, Workspace } from './types';
+
+const ALLOWED_PROTOCOLS = new Set(['http:', 'https:', 'file:', 'chrome:', 'chrome-extension:', 'about:', 'ftp:']);
+
+export function isAllowedUrl(url: string): boolean {
+  try {
+    return ALLOWED_PROTOCOLS.has(new URL(url).protocol);
+  } catch {
+    return false;
+  }
+}
+
+const id = z.string().min(1);
+export const groupColorSchema = z.enum(['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange']);
+export const viewSchema = z.object({
+  layout: z.enum(['list', 'grid', 'text', 'icon']),
+  size: z.enum(['S', 'M', 'L']),
+});
+const originSchema = z.object({
+  groupId: id, title: z.string(), color: groupColorSchema, kind: z.enum(['normal', 'ungrouped']), index: z.number(),
+});
+export const tabSchema = z.object({
+  id, groupId: id, url: z.string(), title: z.string(),
+  status: z.enum(['open', 'asleep', 'ghost', 'inactive']),
+  chromeTabId: z.number().optional(), windowId: z.number().optional(),
+  active: z.boolean(), pinned: z.boolean(), audible: z.boolean(), dirty: z.boolean(), neverSleep: z.boolean(),
+  lastActiveAt: z.number(), origin: originSchema.optional(),
+});
+export const groupSchema = z.object({
+  id, workspaceId: id, kind: z.enum(['normal', 'ungrouped']), title: z.string(), color: groupColorSchema,
+  tabIds: z.array(id), collapsed: z.boolean(), view: viewSchema, neverSleep: z.boolean(),
+});
+export const linkSchema = z.object({ id, url: z.string(), title: z.string() });
+const widgetBase = { id, workspaceId: id, title: z.string(), collapsed: z.boolean() };
+export const widgetSchema = z.discriminatedUnion('kind', [
+  z.object({ ...widgetBase, kind: z.literal('links'), links: z.array(linkSchema), view: viewSchema }),
+  z.object({ ...widgetBase, kind: z.literal('note'), text: z.string() }),
+  z.object({
+    ...widgetBase, kind: z.literal('todo'),
+    items: z.array(z.object({ id, text: z.string(), done: z.boolean() })),
+  }),
+]);
+export const panelRefSchema = z.object({ kind: z.enum(['group', 'links', 'note', 'todo']), id });
+const boardSchema = z.array(z.array(panelRefSchema));
+export const workspaceSchema = z.object({
+  id, name: z.string(), ungroupedId: id,
+  boards: z.object({ tabs: boardSchema, frequent: boardSchema }),
+  inactiveTabIds: z.array(id),
+});
+export const settingsSchema = z.object({
+  sleepEnabled: z.boolean(), sleepAfterMinutes: z.number().positive(),
+  inactiveEnabled: z.boolean(), inactiveAfterDays: z.number().positive(),
+  neverSleepDomains: z.array(z.string()), syncChromeGroups: z.boolean(), pinAppTab: z.boolean(), overrideNewTab: z.boolean(),
+  theme: z.enum(['system', 'light', 'dark']), accent: z.string(),
+  wallpaper: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('none') }),
+    z.object({ kind: z.literal('color'), color: z.string() }),
+    z.object({ kind: z.literal('image') }),
+  ]),
+  columns: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]),
+  clock: z.enum(['off', '12h', '24h']),
+});
+export const undoEntrySchema = z.object({
+  id, at: z.number(), label: z.string(), kind: z.enum(['tabs', 'group', 'workspace']),
+  tabs: z.array(z.object({ tab: tabSchema, index: z.number() })),
+  groups: z.array(z.object({ group: groupSchema, column: z.number(), index: z.number() })),
+  widgets: z.array(widgetSchema),
+  workspace: z.object({ workspace: workspaceSchema, index: z.number() }).optional(),
+});
+export const appStateSchema = z.object({
+  version: z.literal(1),
+  workspaces: z.record(z.string(), workspaceSchema),
+  workspaceOrder: z.array(id), activeWorkspaceId: id,
+  groups: z.record(z.string(), groupSchema),
+  tabs: z.record(z.string(), tabSchema),
+  widgets: z.record(z.string(), widgetSchema),
+  undo: z.array(undoEntrySchema).max(50),
+  settings: settingsSchema,
+});
+export const backupSchema = z.object({
+  app: z.literal('orchestab'), state: appStateSchema, wallpaper: z.string().optional(),
+});
+
+export function serializeBackup(state: AppState, wallpaper?: string): string {
+  const backup: Backup = wallpaper === undefined ? { app: 'orchestab', state } : { app: 'orchestab', state, wallpaper };
+  return JSON.stringify(backup);
+}
+
+type ParseResult = { ok: true; backup: Backup } | { ok: false; error: string };
+
+/** Open and asleep tabs have no real Chrome tab after an import, so they become ghosts. */
+function toGhost(tab: Tab): Tab {
+  if (tab.status !== 'open' && tab.status !== 'asleep') return tab;
+  const { chromeTabId: _c, windowId: _w, ...rest } = tab;
+  return { ...rest, status: 'ghost', active: false, audible: false, dirty: false };
+}
+
+function stripChromeFields(tab: Tab): Tab {
+  const { chromeTabId: _c, windowId: _w, ...rest } = tab;
+  return { ...rest, active: false, audible: false, dirty: false };
+}
+
+function cleanWidget(w: Widget): Widget {
+  return w.kind === 'links' ? { ...w, links: w.links.filter((l) => isAllowedUrl(l.url)) } : w;
+}
+
+class DanglingError extends Error {}
+
+function check(ok: boolean, what: string): void {
+  if (!ok) throw new DanglingError(`Backup has a dangling reference: ${what}`);
+}
+
+function checkState(s: AppState): void {
+  check(s.workspaceOrder.length === Object.keys(s.workspaces).length
+    && s.workspaceOrder.every((w) => s.workspaces[w]), 'workspaceOrder');
+  check(!!s.workspaces[s.activeWorkspaceId], 'activeWorkspaceId');
+  for (const g of Object.values(s.groups)) {
+    check(!!s.workspaces[g.workspaceId], `group ${g.id} workspace`);
+    for (const t of g.tabIds) check(!!s.tabs[t], `group ${g.id} tab ${t}`);
+  }
+  for (const t of Object.values(s.tabs)) check(!!s.groups[t.groupId], `tab ${t.id} group`);
+  for (const w of Object.values(s.widgets)) check(!!s.workspaces[w.workspaceId], `widget ${w.id} workspace`);
+  for (const ws of Object.values(s.workspaces)) {
+    check(s.groups[ws.ungroupedId]?.kind === 'ungrouped', `workspace ${ws.id} ungrouped`);
+    for (const t of ws.inactiveTabIds) check(!!s.tabs[t], `workspace ${ws.id} inactive tab ${t}`);
+    for (const name of ['tabs', 'frequent'] as const) {
+      check(ws.boards[name].length === s.settings.columns, `workspace ${ws.id} ${name} board columns`);
+      for (const ref of ws.boards[name].flat()) {
+        const target = ref.kind === 'group' ? s.groups[ref.id] : s.widgets[ref.id];
+        check(!!target && (ref.kind === 'group' || (target as Widget).kind === ref.kind), `panel ${ref.id}`);
+      }
+    }
+  }
+}
+
+function sanitize(s: AppState): AppState {
+  const dropped = new Set<string>();
+  const tabs: AppState['tabs'] = {};
+  for (const [key, tab] of Object.entries(s.tabs)) {
+    if (isAllowedUrl(tab.url)) tabs[key] = stripChromeFields(toGhost(tab));
+    else dropped.add(key);
+  }
+  const keep = (ids: string[]) => ids.filter((i) => !dropped.has(i));
+  const cleanGroup = (g: Group): Group => ({ ...g, tabIds: keep(g.tabIds) });
+  const cleanWorkspace = (w: Workspace): Workspace => ({ ...w, inactiveTabIds: keep(w.inactiveTabIds) });
+  const cleanUndo = (u: UndoEntry): UndoEntry => ({
+    ...u,
+    tabs: u.tabs.filter((e) => isAllowedUrl(e.tab.url)).map((e) => ({ ...e, tab: stripChromeFields(toGhost(e.tab)) })),
+    groups: u.groups.map((e) => ({ ...e, group: cleanGroup(e.group) })),
+    widgets: u.widgets.map(cleanWidget),
+    ...(u.workspace ? { workspace: { ...u.workspace, workspace: cleanWorkspace(u.workspace.workspace) } } : {}),
+  });
+  return {
+    ...s,
+    tabs,
+    groups: Object.fromEntries(Object.entries(s.groups).map(([k, g]) => [k, cleanGroup(g)])),
+    workspaces: Object.fromEntries(Object.entries(s.workspaces).map(([k, w]) => [k, cleanWorkspace(w)])),
+    widgets: Object.fromEntries(Object.entries(s.widgets).map(([k, w]) => [k, cleanWidget(w)])),
+    undo: s.undo.map(cleanUndo),
+  };
+}
+
+/** Validates a backup file. Never throws. Drops disallowed tabs and links and turns live tabs into ghosts. */
+export function parseBackup(json: string): ParseResult {
+  try {
+    const raw: unknown = JSON.parse(json);
+    const parsed = backupSchema.safeParse(raw);
+    if (!parsed.success) return { ok: false, error: 'This is not an Orchestab backup file.' };
+    const state = sanitize(parsed.data.state as AppState);
+    checkState(state);
+    const { wallpaper } = parsed.data;
+    const backup: Backup = { app: 'orchestab', state };
+    if (wallpaper !== undefined && wallpaper.startsWith('data:image/')) backup.wallpaper = wallpaper;
+    return { ok: true, backup };
+  } catch (e) {
+    return { ok: false, error: e instanceof DanglingError ? e.message : 'The backup file could not be read.' };
+  }
+}
+
+
