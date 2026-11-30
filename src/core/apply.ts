@@ -1,15 +1,18 @@
 import { movePanel, setAllCollapsed } from './commands/board';
-import { createGroup, moveGroupToWorkspace, updateGroup } from './commands/groups';
+import { createGroup, deleteGroup, moveGroupToWorkspace, updateGroup } from './commands/groups';
+import {
+  closeTabs, deleteInactive, openTab, openUrl, restoreInactive, sleepTabs, stashGroup, stashTabs, stashWorkspace, undo,
+} from './commands/lifecycle';
 import { updateSettings } from './commands/settings';
 import { moveTabs, moveTabsToWorkspace, setNeverSleep } from './commands/tabs';
 import {
   addLinks, createWidget, deleteLink, deleteWidget, importBookmarks, moveLink, pinTabs, updateWidget,
 } from './commands/widgets';
-import { createWorkspace, renameWorkspace, reorderWorkspaces, selectWorkspace } from './commands/workspaces';
-import type { AppState, Command, Ctx, Result } from './types';
+import { createWorkspace, deleteWorkspace, renameWorkspace, reorderWorkspaces, selectWorkspace } from './commands/workspaces';
+import type { AppState, Command, Ctx, Effect, Result } from './types';
 
-/** Mutates a draft copy and reports whether anything changed. */
-function mutate(state: AppState, command: Command, ctx: Ctx): boolean {
+/** Mutates a draft copy, collects effects and reports whether the state changed. */
+function mutate(state: AppState, command: Command, ctx: Ctx, effects: Effect[]): boolean {
   const s = state;
   switch (command.type) {
     case 'createWorkspace': return createWorkspace(s, command, ctx);
@@ -33,11 +36,18 @@ function mutate(state: AppState, command: Command, ctx: Ctx): boolean {
     case 'deleteLink': return deleteLink(s, command);
     case 'importBookmarks': return importBookmarks(s, command, ctx);
     case 'updateSettings': return updateSettings(s, command);
-    // Task 3 owns these; until then they change nothing.
-    case 'deleteWorkspace': case 'deleteGroup': case 'openTab': case 'openUrl': case 'closeTabs': case 'sleepTabs':
-    case 'stashTabs': case 'stashGroup': case 'stashWorkspace': case 'restoreInactive': case 'deleteInactive':
-    case 'undo':
-      return false;
+    case 'deleteWorkspace': return deleteWorkspace(s, command, ctx, effects);
+    case 'deleteGroup': return deleteGroup(s, command, ctx, effects);
+    case 'openTab': return openTab(s, command, ctx, effects);
+    case 'openUrl': return openUrl(s, command, ctx, effects);
+    case 'closeTabs': return closeTabs(s, command, ctx, effects);
+    case 'sleepTabs': return sleepTabs(s, command, effects);
+    case 'stashTabs': return stashTabs(s, command, effects);
+    case 'stashGroup': return stashGroup(s, command, effects);
+    case 'stashWorkspace': return stashWorkspace(s, command, effects);
+    case 'restoreInactive': return restoreInactive(s, command, ctx, effects);
+    case 'deleteInactive': return deleteInactive(s, command);
+    case 'undo': return undo(s, command, ctx, effects);
     case 'replaceState': return false; // handled in apply()
     default: {
       const unreachable: never = command;
@@ -50,5 +60,6 @@ function mutate(state: AppState, command: Command, ctx: Ctx): boolean {
 export function apply(state: AppState, command: Command, ctx: Ctx): Result {
   if (command.type === 'replaceState') return { state: command.state, effects: [] };
   const draft = structuredClone(state);
-  return { state: mutate(draft, command, ctx) ? draft : state, effects: [] };
+  const effects: Effect[] = [];
+  return { state: mutate(draft, command, ctx, effects) ? draft : state, effects };
 }

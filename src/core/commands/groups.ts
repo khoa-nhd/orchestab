@@ -1,7 +1,8 @@
 import { DEFAULT_VIEW } from '../defaults';
 import { groupSchema } from '../schema';
-import type { AppState, Command, Ctx, GroupColor } from '../types';
-import { addPanel, removePanel, sameValue } from './board';
+import type { AppState, Command, Ctx, Effect, GroupColor } from '../types';
+import { addPanel, locatePanel, removePanel, sameValue } from './board';
+import { emitClose, pushUndo, repointInactive, snapshotTabs } from './lifecycle';
 
 type Cmd<T extends Command['type']> = Extract<Command, { type: T }>;
 
@@ -59,5 +60,29 @@ export function moveGroupToWorkspace(s: AppState, c: Cmd<'moveGroupToWorkspace'>
   removePanel(from, { kind: 'group', id: g.id });
   g.workspaceId = target.id;
   addPanel(target, 'tabs', { kind: 'group', id: g.id });
+  return true;
+}
+
+export function deleteGroup(s: AppState, c: Cmd<'deleteGroup'>, ctx: Ctx, effects: Effect[]): boolean {
+  const g = s.groups[c.id];
+  const ws = g && s.workspaces[g.workspaceId];
+  if (!g || !ws || g.kind === 'ungrouped') return false;
+  const tabs = g.tabIds.map((id) => s.tabs[id]!);
+  const ref = { kind: 'group', id: g.id } as const;
+  const { column, index } = locatePanel(ws, ref) ?? { column: 0, index: 0 };
+  pushUndo(s, ctx, {
+    label: `Deleted group ${g.title.trim() || 'Untitled'}`, kind: 'group',
+    tabs: snapshotTabs(s, tabs), groups: [{ group: structuredClone(g), column, index }], widgets: [],
+  });
+  if (c.mode === 'close') {
+    emitClose(effects, tabs);
+    for (const t of tabs) delete s.tabs[t.id];
+  } else {
+    for (const t of tabs) t.groupId = ws.ungroupedId;
+    s.groups[ws.ungroupedId]!.tabIds.push(...g.tabIds);
+  }
+  removePanel(ws, ref);
+  delete s.groups[g.id];
+  repointInactive(s);
   return true;
 }

@@ -386,10 +386,4 @@ describe('settings and misc', () => {
     const other = createInitialState({ now: 0, newId: () => `r${++k}` });
     expect(run(s, { type: 'replaceState', state: other })).toBe(other);
   });
-
-  it('leaves Task 3 commands untouched for now', () => {
-    const s = base();
-    expect(run(s, { type: 'deleteGroup', id: 'g1', mode: 'close' })).toBe(s);
-    expect(run(s, { type: 'undo' })).toBe(s);
-  });
 });
