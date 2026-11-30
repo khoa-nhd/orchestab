@@ -7,6 +7,8 @@ export interface Host {
   subscribe(listener: () => void): () => void;
   ready: Promise<void>;
   dispatch(command: Command): Promise<{ notices: string[] }>;
+  /** Messages that did not come from a command of this page. */
+  onNotice?(listener: (message: string) => void): () => void;
   faviconUrl(url: string, size: number): string;
   currentWindowId?: number;
   mode: 'app' | 'newtab';

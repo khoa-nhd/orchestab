@@ -32,7 +32,7 @@ export function createInitialState(ctx: Ctx): AppState {
     settings: {
       sleepEnabled: true, sleepAfterMinutes: 30, inactiveEnabled: true, inactiveAfterDays: 7,
       neverSleepDomains: [], syncChromeGroups: true, pinAppTab: true, overrideNewTab: true,
-      theme: 'system', accent: '#4f7cff', wallpaper: { kind: 'none' }, columns, clock: '24h',
+      theme: 'system', accent: '#7c8cff', wallpaper: { kind: 'none' }, columns, clock: '24h',
     },
   };
 }

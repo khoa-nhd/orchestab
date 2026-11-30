@@ -2,6 +2,8 @@ import { appStateSchema } from '../core/schema';
 import type { AppState, Command } from '../core/types';
 import type { Host } from './Host';
 
+const NOTICES_SEEN = 'noticesSeenAt'; // in localStorage, which all pages of the extension share
+
 /** The page's view of the engine in the service worker, which alone writes the state. */
 export class ExtensionHost implements Host {
   readonly capabilities = { sleep: true, liveTabs: true, chromeGroups: true, newTabOverride: true };
@@ -52,6 +54,28 @@ export class ExtensionHost implements Host {
     } catch {
       return { notices: ['Orchestab was updated. Reload this page.'] };
     }
+  }
+
+  /** The engine's own notices, each on one page: the one the user looks at, or the next to be looked at. */
+  onNotice(listener: (message: string) => void): () => void {
+    const show = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const { notices = [] } = await chrome.storage.session.get('notices') as { notices?: { at: number; message: string }[] };
+      const seen = Number(localStorage.getItem(NOTICES_SEEN)) || 0;
+      const fresh = notices.filter((n) => n.at > seen);
+      if (fresh.length === 0) return;
+      localStorage.setItem(NOTICES_SEEN, String(Math.max(...fresh.map((n) => n.at))));
+      for (const { message } of fresh) listener(message);
+    };
+    const changed = (changes: { notices?: unknown }) => { if (changes.notices) void show(); };
+    const visible = () => void show();
+    chrome.storage.session.onChanged.addListener(changed);
+    document.addEventListener('visibilitychange', visible);
+    void show();
+    return () => {
+      chrome.storage.session.onChanged.removeListener(changed);
+      document.removeEventListener('visibilitychange', visible);
+    };
   }
 
   faviconUrl(url: string, size: number): string {
