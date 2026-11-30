@@ -1,4 +1,4 @@
-import { movePanel, setAllCollapsed } from './commands/board';
+import { movePanel, sameValue, setAllCollapsed } from './commands/board';
 import { createGroup, deleteGroup, moveGroupToWorkspace, updateGroup } from './commands/groups';
 import {
   closeTabs, deleteInactive, openTab, openUrl, restoreInactive, sleepTabs, stashGroup, stashTabs, stashWorkspace, undo,
@@ -54,6 +54,13 @@ function mutate(state: AppState, command: Command, ctx: Ctx, effects: Effect[]):
       return unreachable;
     }
   }
+}
+
+/** Whether a command was taken in. One that sets what is set already was. */
+export function wasTakenIn(before: AppState, after: AppState, command: Command): boolean {
+  if (command.type !== 'updateWidget') return after !== before;
+  const widget = after.widgets[command.id] as Record<string, unknown> | undefined;
+  return widget !== undefined && Object.entries(command.patch).every(([key, value]) => sameValue(widget[key], value));
 }
 
 /** Pure: never mutates `state`. A no-op returns the identical state object. */

@@ -1,5 +1,6 @@
 import { locatePanel, panelAllowedOn, sameValue } from '../../core/commands/board';
 import type { AppState, BoardName, Command, Id, PanelRef, Tab } from '../../core/types';
+import { tabTitle } from '../names';
 
 export type DragItem = { kind: 'tabs'; ids: Id[] } | { kind: 'panel'; panel: PanelRef } | { kind: 'link'; widgetId: Id; linkId: Id };
 /** Every index counts before what is dragged is taken away, in the stored board. */
@@ -22,7 +23,7 @@ function dropTabs(state: AppState, ids: Id[], target: DropTarget): Command | nul
   switch (target.kind) {
     case 'links':
       return tabs.length > 0 && state.widgets[target.widgetId]?.kind === 'links'
-        ? { type: 'addLinks', widgetId: target.widgetId, links: tabs.map(({ url, title }) => ({ url, title })), index: target.index } : null;
+        ? { type: 'addLinks', widgetId: target.widgetId, links: tabs.map((t) => ({ url: t.url, title: tabTitle(t) })), index: target.index } : null;
     case 'frequent':
       return tabs.length > 0 ? { type: 'pinTabs', tabIds: tabs.map((t) => t.id), workspaceId } : null;
     case 'inactive':

@@ -46,6 +46,8 @@ export type Effect =
   | { type: 'navigate'; chromeTabId: number; tabId: Id; url: string }
   | { type: 'close'; tabs: Tab[] } | { type: 'closeChromeTab'; chromeTabId: number } | { type: 'discard'; tabs: Tab[] }
   | { type: 'notice'; message: string };
+/** What a command came to. `refused`: it was not taken in, or not stored. Notices may be about something else. */
+export interface Answer { notices: string[]; refused?: true }
 export type Result = { state: AppState; effects: Effect[] };
 export type Command =
   | { type: 'createWorkspace'; name: string } | { type: 'renameWorkspace'; id: Id; name: string }

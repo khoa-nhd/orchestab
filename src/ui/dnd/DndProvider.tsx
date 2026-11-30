@@ -2,6 +2,7 @@ import { DndContext, PointerSensor, useDraggable, useSensor, useSensors } from '
 import { useEffect, useMemo, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useDispatch, useDrop, useHost } from '../useHost';
 import { useUi } from '../useUi';
+import { useDrafts } from '../widgets/Drafts';
 import { DragController } from './dragController';
 import { DragLayer } from './DragLayer';
 import { DragContext } from './dragStore';
@@ -40,10 +41,12 @@ export function DndProvider({ children }: { children: ReactNode }) {
   }), [controller]);
   const sensors = useSensors(useSensor(PointerSensor, POINTER), useSensor(tileKeyboardSensor, keyboard));
   const { store } = controller;
+  const { flush } = useDrafts();
 
   useEffect(() => {
     const root = document.documentElement;
     const unsubscribe = store.subscribeItem(() => {
+      if (store.item) flush(); // a widget that is dropped elsewhere is a new element
       if (store.item) root.dataset.dragging = store.item.kind;
       else delete root.dataset.dragging;
     });
@@ -56,7 +59,7 @@ export function DndProvider({ children }: { children: ReactNode }) {
       unsubscribe();
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [store, selection]);
+  }, [store, selection, flush]);
 
   return (
     <DragContext value={store}>

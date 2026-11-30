@@ -100,10 +100,11 @@ describe('a note', () => {
     vi.useFakeTimers();
     const text = field('Ideas');
     const dispatch = host.dispatch;
-    host.dispatch = async (command) => { host.sent.push(command); return { notices: ['Reload this page.'] }; };
+    host.dispatch = async (command) => { host.sent.push(command); return { notices: [], refused: true }; };
     type(text, 'Precious');
     await wait(400);
     expect(host.sent).toEqual([save('Precious')]);
+    expect(screen.getByText('That could not be saved. Please try again.')).toBeTruthy();
     change((s) => { Object.assign(s.widgets.Ideas!, { text: 'Remote' }); });
     expect(text.value).toBe('Precious');
     host.dispatch = dispatch;
@@ -136,6 +137,86 @@ describe('a note', () => {
     change((s) => { Object.assign(s.widgets.Ideas!, { text: 'remote' }); });
     expect(text.value).toBe('remote');
     expect(host.sent).toEqual([save('a'), save('ab')]);
+  });
+
+  it('an unrelated notice does not mean that it was not saved', async () => {
+    const { host } = note();
+    vi.useFakeTimers();
+    host.answer = ["Chrome's tabs couldn't be read"];
+    type(field('Ideas'), 'New');
+    await wait(400);
+    fireEvent(window, new Event('pagehide'));
+    expect(host.sent).toEqual([save('New')]);
+  });
+
+  it('what could not be saved is there again when the workspace is shown again, and is saved then', async () => {
+    const { host, widget } = note();
+    const { dispatch } = host;
+    host.dispatch = async (command) => (command.type === 'updateWidget' ? { notices: [], refused: true } : dispatch(command));
+    type(field('Ideas'), 'Precious');
+    await act(async () => { fireEvent.click(button('Side')); });
+    await act(async () => { fireEvent.click(button('Main')); });
+    expect(field('Ideas').value).toBe('Precious');
+    expect(widget<'note'>('Ideas').text).toBe('Old');
+    host.dispatch = dispatch;
+    await act(async () => { fireEvent(window, new Event('pagehide')); });
+    expect(widget<'note'>('Ideas').text).toBe('Precious');
+    expect(field('Ideas').value).toBe('Precious');
+  });
+
+  it('remounted before its save has come back, it goes on from what was typed', async () => {
+    const { host, change } = note();
+    const { dispatch } = host;
+    const saves: Command[] = [];
+    host.dispatch = async (command) => {
+      if (command.type !== 'updateWidget') return dispatch(command);
+      saves.push(command);
+      return { notices: [] }; // the new state takes its time
+    };
+    type(field('Ideas'), 'Typed');
+    await act(async () => { fireEvent.click(button('Side')); });
+    await act(async () => { fireEvent.click(button('Main')); });
+    focus(field('Ideas'));
+    expect(field('Ideas').value).toBe('Typed');
+    type(field('Ideas'), 'Typed on');
+    change((s) => { Object.assign(s.widgets.Ideas!, { text: 'Typed' }); }); // and here it is
+    expect(field('Ideas').value).toBe('Typed on');
+    await act(async () => { field('Ideas').blur(); });
+    expect(saves).toEqual([save('Typed'), save('Typed on')]);
+  });
+
+  it('a draft of a widget that is gone is not sent', async () => {
+    const { host, change } = note();
+    vi.useFakeTimers();
+    type(field('Ideas'), 'Late');
+    change((s) => { delete s.widgets.Ideas; s.workspaces.w1!.boards.frequent[0] = []; });
+    await wait(1000);
+    fireEvent(window, new Event('pagehide'));
+    expect(host.sent).toEqual([]);
+  });
+
+  it('unsaved text counts: deleting the note asks first', async () => {
+    const { host, user } = note('');
+    host.dispatch = async (command) => { host.sent.push(command); return { notices: [], refused: true }; };
+    type(field('Ideas'), 'Unsaved');
+    await user.click(button('Options of Ideas'));
+    await user.click(item('Delete'));
+    expect(screen.getByRole('dialog').textContent).toContain('Delete “Ideas”?');
+    expect(host.sent.some((c) => c.type === 'deleteWidget')).toBe(false);
+  });
+
+  it('says so when a paste does not fit', () => {
+    note('x'.repeat(19_990));
+    const paste = (text: string) => fireEvent.paste(field('Ideas'), { clipboardData: { getData: () => text } });
+    const message = 'A note holds 20,000 characters. The rest of what you pasted was left out.';
+    field('Ideas').setSelectionRange(0, 0);
+    paste('0123456789');
+    paste('01234\r\n6789'); // a line break is one character
+    field('Ideas').setSelectionRange(0, 5);
+    paste('0123456789abcde'); // it replaces five
+    expect(screen.queryByText(message)).toBeNull();
+    paste('0123456789abcdef');
+    expect(screen.getByText(message)).toBeTruthy();
   });
 
   it('is plain text of at most 20,000 characters', () => {
@@ -232,6 +313,19 @@ describe('a to-do list', () => {
     expect(stored(widget<'todo'>('Chores'))).toEqual(['First', 'Second']);
   });
 
+  it('what could not be saved is there after a workspace switch, and counts when it is deleted', async () => {
+    const { host, user } = open((s) => { addTodo(s, 'Chores', []); addWorkspace(s, 'w2', 'Side'); });
+    const { dispatch } = host;
+    host.dispatch = async (command) => (command.type === 'updateWidget' ? { notices: [], refused: true } : dispatch(command));
+    await user.type(add(), 'Precious');
+    await user.click(button('Side'));
+    await user.click(button('Main'));
+    expect(texts()).toEqual(['Precious']);
+    await user.click(button('Options of Chores'));
+    await user.click(item('Delete'));
+    expect(screen.getByRole('dialog').textContent).toContain('1 item');
+  });
+
   it('an item that is being edited is saved when the workspace is switched', async () => {
     const { widget } = open((s) => { addTodo(s, 'Chores', ['One']); addWorkspace(s, 'w2', 'Side'); });
     type(itemFields()[0]!, 'One more');
@@ -289,6 +383,124 @@ describe('links', () => {
     await user.click(item('Remove'));
     expect(linkIds()).toEqual([]);
     expect(host.sent.some((c) => c.type === 'openUrl' || c.type === 'openTab')).toBe(false);
+  });
+
+  describe('a form', () => {
+    const withSide = () => open((s) => { addLinks(s, 'Daily', ['one']); addWorkspace(s, 'w2', 'Side'); });
+    const write = async (user: ReturnType<typeof withSide>['user']) => {
+      await user.click(button('Add a link to Daily'));
+      await user.type(field('Address'), 'example.com');
+      await user.type(field('Title'), 'Mine');
+    };
+    const written = () => [field('Address').value, field('Title').value];
+    const there = async () => {
+      fireEvent.click(button('Side'));
+      await act(async () => {});
+      fireEvent.click(button('Main'));
+      await act(async () => {});
+    };
+
+    it.each([
+      ['a workspace switch', there],
+      ['being collapsed', async () => {
+        fireEvent.click(button('Collapse Daily'));
+        await act(async () => {});
+        fireEvent.click(button('Expand Daily'));
+        await act(async () => {});
+      }],
+      ['Frequent being closed', async () => {
+        toggleFrequent();
+        await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 300); }); });
+        expect(screen.queryByRole('textbox', { name: 'Address' })).toBeNull();
+        toggleFrequent();
+      }],
+    ])('keeps what is written through %s, and does not take the focus', async (_what, leave) => {
+      const { user } = withSide();
+      await write(user);
+      await leave();
+      expect(written()).toEqual(['example.com', 'Mine']);
+      expect(document.activeElement).not.toBe(field('Address'));
+    });
+
+    it('keeps what is written through a reload', async () => {
+      const first = withSide();
+      await write(first.user);
+      first.unmount();
+      withSide();
+      expect(written()).toEqual(['example.com', 'Mine']);
+    });
+
+    it('that was not written in goes away with its widget', async () => {
+      const { user } = withSide();
+      await user.click(button('Add a link to Daily'));
+      await there();
+      expect(screen.queryByRole('textbox', { name: 'Address' })).toBeNull();
+    });
+
+    it('stays open until the link is there', async () => {
+      const { user, host } = withSide();
+      let answer!: (answer: { notices: string[]; refused?: true }) => void;
+      host.dispatch = (command) => {
+        host.sent.push(command);
+        return new Promise((resolve) => { answer = resolve; });
+      };
+      await write(user);
+      await user.click(button('Save'));
+      await user.click(button('Save'));
+      expect(host.sent).toHaveLength(1);
+      expect(written()).toEqual(['example.com', 'Mine']);
+      await act(async () => answer({ notices: [], refused: true }));
+      expect(written()).toEqual(['example.com', 'Mine']);
+      expect(screen.getByText('That could not be saved. Please try again.')).toBeTruthy();
+      await user.click(button('Save'));
+      await act(async () => answer({ notices: ['Something else'] }));
+      expect(host.sent).toHaveLength(2);
+      expect(screen.queryByRole('textbox', { name: 'Address' })).toBeNull();
+    });
+
+    it('with a title but no address survives a drag of its widget', async () => {
+      const { user, host } = withSide();
+      await user.click(button('Add a link to Daily'));
+      await user.type(field('Title'), 'Mine');
+      await pick(screen.getByRole('heading', { name: 'Daily' }));
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        return new DOMRect(this.hasAttribute('data-column') && this.dataset.column !== '1' ? 500 : 0, 0, 100, 100);
+      });
+      await moveTo(document.querySelector('[data-board="frequent"] > [data-column="1"]'));
+      await release();
+      expect(host.sent).toMatchObject([{ type: 'movePanel', column: 1 }]);
+      expect(written()).toEqual(['', 'Mine']);
+    });
+
+    it('of a link is kept too, beside the one for a new link; of a link that is gone it adds one', async () => {
+      const { user, host, change } = withSide();
+      await write(user);
+      fireEvent.contextMenu(links()[0]!);
+      await user.click(item('Edit'));
+      await user.type(screen.getAllByRole('textbox', { name: 'Title' })[0]!, ' more');
+      await there();
+      const titles = () => screen.getAllByRole<HTMLInputElement>('textbox', { name: 'Title' }).map((t) => t.value);
+      expect(titles()).toEqual(['Link one more', 'Mine']);
+      change((s) => { const w = s.widgets.Daily!; if (w.kind === 'links') w.links = []; });
+      expect(titles().sort()).toEqual(['Link one more', 'Mine']);
+      await act(async () => { fireEvent.submit(screen.getByRole('form', { name: 'Edit link' })); });
+      expect(host.sent.at(-1)).toEqual({
+        type: 'addLinks', widgetId: 'Daily', index: 0, links: [{ url: 'https://one.example.com/', title: 'Link one more' }],
+      });
+      expect(titles()).toEqual(['Mine']);
+    });
+
+    it('that is open counts: deleting its widget asks first, and takes it along', async () => {
+      const { user, host } = open((s) => { addLinks(s, 'Daily', []); });
+      await write(user);
+      await user.click(button('Options of Daily'));
+      await user.click(item('Delete'));
+      expect(screen.getByRole('dialog').textContent).toContain('a link that is not saved yet');
+      expect(host.sent).toEqual([]);
+      await user.click(button('Delete'));
+      expect(host.sent).toEqual([{ type: 'deleteWidget', id: 'Daily' }]);
+      expect(sessionStorage.length).toBe(0);
+    });
   });
 
   it('the menu opens one; a title that is missing is the host', async () => {

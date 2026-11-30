@@ -58,7 +58,7 @@ describe('dropCommand', () => {
     const command = dropCommand(s, tabs('a', 'b'), { kind: 'links', widgetId: 'l1', index: 1 });
     expect(command).toEqual({
       type: 'addLinks', widgetId: 'l1', index: 1,
-      links: [{ url: 'https://a.example.com/', title: 'Title a' }, { url: 'https://b.example.com/', title: '' }],
+      links: [{ url: 'https://a.example.com/', title: 'Title a' }, { url: 'https://b.example.com/', title: 'b.example.com' }],
     });
     expect(apply(s, command!, ctx).state.groups.g1!.tabIds).toEqual(['a', 'b', 'c']);
     expect(dropCommand(s, tabs('a'), { kind: 'links', widgetId: 'n1', index: 0 })).toBeNull();

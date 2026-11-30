@@ -1,5 +1,5 @@
 import { appStateSchema } from '../core/schema';
-import type { AppState, Command } from '../core/types';
+import type { Answer, AppState, Command } from '../core/types';
 import type { Host } from './Host';
 
 const NOTICES_SEEN = 'noticesSeenAt'; // in localStorage, which all pages of the extension share
@@ -47,12 +47,13 @@ export class ExtensionHost implements Host {
     return () => { this.listeners.delete(listener); };
   }
 
-  async dispatch(command: Command): Promise<{ notices: string[] }> {
+  async dispatch(command: Command): Promise<Answer> {
     try {
-      const answer = await chrome.runtime.sendMessage({ type: 'dispatch', command }) as { notices: string[] } | undefined;
-      return answer ?? { notices: [] };
+      const answer = await chrome.runtime.sendMessage({ type: 'dispatch', command }) as Answer | undefined;
+      if (answer && Array.isArray(answer.notices)) return answer;
+      return { notices: ['That did not work. Please try again.'], refused: true }; // the worker did not get to it
     } catch {
-      return { notices: ['Orchestab was updated. Reload this page.'] };
+      return { notices: ['Orchestab was updated. Reload this page.'], refused: true };
     }
   }
 

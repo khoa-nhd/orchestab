@@ -2,8 +2,8 @@ import { Plus, X } from 'lucide-react';
 import { memo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { sameValue } from '../../core/commands/board';
 import type { Id, Widget } from '../../core/types';
-import { useDispatch } from '../useHost';
-import { useDraft } from './useDraft';
+import { useSave } from '../useHost';
+import { useDraft } from './Drafts';
 import { useFlush } from './useFlush';
 import { WidgetFrame } from './WidgetFrame';
 
@@ -14,9 +14,12 @@ type Item = Todo['items'][number];
 const stays = (e: FocusEvent<HTMLElement>) => document.activeElement === e.currentTarget;
 
 function Items({ id, title, items }: Todo) {
-  const dispatch = useDispatch();
+  const save = useSave();
   // The draft is the whole list, so that quick changes build on each other and not on what has come back so far.
-  const draft = useDraft(items, (next) => dispatch({ type: 'updateWidget', id, patch: { items: next } }));
+  const { draft, value, current } = useDraft(id, items, ({ widgets }) => {
+    const todo = widgets[id];
+    return todo?.kind === 'todo' ? todo.items : undefined;
+  }, (next) => save({ type: 'updateWidget', id, patch: { items: next } }));
   const list = useRef<HTMLUListElement>(null);
   const addField = useRef<HTMLInputElement>(null);
   const typed = useRef(''); // in the field for a new one
@@ -29,13 +32,13 @@ function Items({ id, title, items }: Todo) {
   const add = () => {
     const name = typed.current.trim();
     type('');
-    if (name) draft.change([...draft.current(), { id: crypto.randomUUID(), text: name, done: false }], true);
+    if (name) draft.change([...current(), { id: crypto.randomUUID(), text: name, done: false }], true);
   };
   useFlush(() => { if (typed.current.trim()) add(); });
   const edit = (itemId: Id, patch: Partial<Item>, now: boolean) => (
-    draft.change(draft.current().map((i) => (i.id === itemId ? { ...i, ...patch } : i)), now)
+    draft.change(current().map((i) => (i.id === itemId ? { ...i, ...patch } : i)), now)
   );
-  const remove = (itemId: Id) => draft.change(draft.current().filter((i) => i.id !== itemId), true);
+  const remove = (itemId: Id) => draft.change(current().filter((i) => i.id !== itemId), true);
 
   const onAddKey = (e: KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;
@@ -60,7 +63,7 @@ function Items({ id, title, items }: Todo) {
   return (
     <>
       <ul ref={list} className="todo-items">
-        {draft.value.map(({ id: itemId, text: name, done }, at) => (
+        {value.map(({ id: itemId, text: name, done }, at) => (
           <li key={itemId} className="todo-item" data-done={done || undefined}>
             <input type="checkbox" aria-label={name || 'Empty'} checked={done} onChange={(e) => edit(itemId, { done: e.target.checked }, true)} />
             <textarea

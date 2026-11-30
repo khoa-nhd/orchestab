@@ -104,6 +104,28 @@ describe('queue', () => {
     expect(w.state()).toEqual(before);
   });
 
+  it('says whether a command was taken in and stored, whatever else there is to say', async () => {
+    const w = await started((api) => { api.add(1); });
+    await w.dispatch({ type: 'createWidget', workspaceId: 'w1', board: 'tabs', kind: 'note' });
+    const { id } = Object.values(w.state().widgets)[0]!;
+    const save = (text: string, to = id) => w.dispatch({ type: 'updateWidget', id: to, patch: { text } });
+    expect(await save('one')).toEqual({ notices: [] });
+    expect(await save('one')).toEqual({ notices: [] }); // it has it already
+    expect((await save('one', 'gone')).refused).toBe(true);
+    expect((await w.dispatch({ type: 'updateWidget', id, patch: { text: 5 } })).refused).toBe(true);
+    expect((await w.dispatch({ type: 'addLinks', widgetId: id, links: [{ url: 'https://x.test/', title: '' }], index: 0 })).refused).toBe(true);
+
+    w.api.before.tabs = () => { throw new Error('boom'); };
+    const unrelated = await save('two');
+    expect(unrelated.notices).toHaveLength(1);
+    expect(unrelated.refused).toBeUndefined();
+    expect(w.state().widgets[id]).toMatchObject({ text: 'two' });
+    w.api.before = {};
+    w.storage.local.refuse = () => true;
+    expect((await save('three')).refused).toBe(true);
+    expect((await save('two')).refused).toBeUndefined(); // stored before
+  });
+
   it('makes no Chrome call for a change it could not store', async () => {
     const w = await started((api) => { api.add(1); api.add(1); });
     w.storage.local.refuse = () => true;

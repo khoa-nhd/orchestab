@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Id, Widget } from '../core/types';
 import { DeleteDialog, type DeleteTarget } from './DeleteDialog';
 import { useDispatch, useHost } from './useHost';
+import { useDrafts } from './widgets/Drafts';
 
 /** What the page shows beyond the state, for as long as the page lives. */
 export interface Ui {
@@ -37,6 +38,7 @@ export function useUi(): Ui {
 export function UiProvider({ children }: { children: ReactNode }) {
   const host = useHost();
   const dispatch = useDispatch();
+  const drafts = useDrafts();
   const [frequentOpen, setFrequentOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -65,7 +67,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
     const { groups, workspaces, widgets } = host.getState();
     if (target.kind === 'widget') {
       const widget = widgets[target.id];
-      if (widget && !isEmpty(widget)) setDeleting(target);
+      if (widget && (drafts.forms.has(widget.id) || !isEmpty(drafts.latest(widget)))) setDeleting(target);
       else dispatch({ type: 'deleteWidget', id: target.id });
       return;
     }
@@ -79,7 +81,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
       || Object.values(widgets).some((w) => w.workspaceId === target.id);
     if (holdsAny) setDeleting(target);
     else dispatch({ type: 'deleteWorkspace', id: target.id, mode: 'dissolve' });
-  }, [host, dispatch]);
+  }, [host, dispatch, drafts]);
   const stopDeleting = useCallback(() => setDeleting(null), []);
 
   const ui = useMemo<Ui>(() => ({

@@ -1,46 +1,59 @@
 import { LayoutList, Plus } from 'lucide-react';
-import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useLayoutEffect, useRef } from 'react';
 import { sameValue } from '../../core/commands/board';
 import type { Id, Link, View, Widget } from '../../core/types';
-import { useDispatch, useHost } from '../useHost';
+import { useDispatch, useHost, useSave } from '../useHost';
 import { ViewMenu, viewItems } from '../ViewMenu';
+import { useDrafts, useLinkForms } from './Drafts';
 import { LinkForm } from './LinkForm';
+import type { FormDraft } from './linkForms';
 import { LinkTile } from './LinkTile';
 import { WidgetFrame } from './WidgetFrame';
 
 type Links = Extract<Widget, { kind: 'links' }>;
-const NEW = Symbol('new link');
 
 /** Compared by value, like the groups. */
 export const LinksWidget = memo(function LinksWidget({ widget }: { widget: Links }) {
   const { id, title, links, view, collapsed } = widget;
   const host = useHost();
   const dispatch = useDispatch();
-  const [editing, setEditing] = useState<Id | typeof NEW | null>(null);
+  const save = useSave();
+  const { forms } = useDrafts();
+  const open = [...useLinkForms().values()].filter((f) => f.widgetId === id);
   const addButton = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const last = useRef(editing);
-  const update = (patch: Partial<Pick<Links, 'collapsed' | 'view' | 'links'>>) => dispatch({ type: 'updateWidget', id, patch });
+  const update = (patch: Partial<Pick<Links, 'collapsed' | 'view'>>) => dispatch({ type: 'updateWidget', id, patch });
   const setView = (next: View) => update({ view: next });
 
-  // The form gives the focus back, unless it has gone elsewhere.
+  // A form that closes gives the focus to its link, unless it has gone elsewhere.
+  const last = useRef(open);
   useLayoutEffect(() => {
-    const was = last.current;
-    last.current = editing;
-    if (was === null || editing !== null || (document.activeElement !== document.body && document.activeElement !== null)) return;
-    const tile = was === NEW ? null : body.current?.querySelector<HTMLElement>(`[data-link-id="${CSS.escape(was)}"]`);
+    const closed = last.current.find((was) => !open.some((f) => f.key === was.key));
+    last.current = open;
+    if (!closed || (document.activeElement !== document.body && document.activeElement !== null)) return;
+    const tile = closed.linkId === null ? null : body.current?.querySelector<HTMLElement>(`[data-link-id="${CSS.escape(closed.linkId)}"]`);
     (tile ?? addButton.current)?.focus();
-  }, [editing]);
+  });
 
   const add = () => {
     if (collapsed) update({ collapsed: false });
-    setEditing(NEW);
+    forms.open(id, null, { url: '', title: '' });
   };
-  const change = (linkId: Id, next: Omit<Link, 'id'>) => {
+  const edit = useCallback((linkId: Id) => {
+    const now = host.getState().widgets[id];
+    const link = now?.kind === 'links' ? now.links.find((l) => l.id === linkId) : undefined;
+    if (link) forms.open(id, linkId, { url: link.url, title: link.title });
+  }, [host, forms, id]);
+
+  /** A link that is gone by now is added again: what was written is not lost. */
+  const submit = ({ linkId }: FormDraft) => (next: Omit<Link, 'id'>): Promise<boolean> => {
     const now = host.getState().widgets[id]; // links may have been added since the last render
-    if (now?.kind === 'links') update({ links: now.links.map((l) => (l.id === linkId ? { ...l, ...next } : l)) });
+    const known = now?.kind === 'links' ? now.links : [];
+    if (!known.some((l) => l.id === linkId)) return save({ type: 'addLinks', widgetId: id, links: [next], index: known.length });
+    return save({ type: 'updateWidget', id, patch: { links: known.map((l) => (l.id === linkId ? { ...l, ...next } : l)) } });
   };
-  const stop = () => setEditing(null);
+  const formOf = (linkId: Id) => open.find((f) => f.linkId === linkId);
+  const others = open.filter((f) => !links.some((l) => l.id === f.linkId)); // for new links
 
   return (
     <WidgetFrame
@@ -57,22 +70,16 @@ export const LinksWidget = memo(function LinksWidget({ widget }: { widget: Links
       <div ref={body}>
         {links.length > 0 && (
           <ul className="tiles" data-layout={view.layout} data-size={view.size}>
-            {links.map((link) => (editing === link.id
-              ? (
-                <li key={link.id} className="link-editing">
-                  <LinkForm label="Edit link" widgetId={id} link={link} submit={(next) => change(link.id, next)} close={stop} />
-                </li>
-              )
-              : <LinkTile key={link.id} link={link} widgetId={id} layout={view.layout} size={view.size} edit={setEditing} />))}
+            {links.map((link) => {
+              const form = formOf(link.id);
+              return form
+                ? <li key={link.id} className="link-editing"><LinkForm form={form} submit={submit(form)} /></li>
+                : <LinkTile key={link.id} link={link} widgetId={id} layout={view.layout} size={view.size} edit={edit} />;
+            })}
           </ul>
         )}
-        {editing === NEW && (
-          <LinkForm
-            label="Add a link" widgetId={id} close={stop}
-            submit={(link) => dispatch({ type: 'addLinks', widgetId: id, links: [link], index: links.length })}
-          />
-        )}
-        {links.length === 0 && editing !== NEW && (
+        {others.map((form) => <LinkForm key={form.key} form={form} submit={submit(form)} />)}
+        {links.length === 0 && others.length === 0 && (
           <p className="panel-empty">
             No links yet.
             <button className="link-button" onClick={add}>Add a link</button>

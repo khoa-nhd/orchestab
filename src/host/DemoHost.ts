@@ -1,6 +1,6 @@
-import { apply } from '../core/apply';
+import { apply, wasTakenIn } from '../core/apply';
 import { createInitialState } from '../core/defaults';
-import type { AppState, Command, Ctx, GroupColor, View } from '../core/types';
+import type { Answer, AppState, Command, Ctx, GroupColor, View } from '../core/types';
 import type { Host } from './Host';
 
 const newId = () => crypto.randomUUID();
@@ -46,10 +46,11 @@ export class DemoHost implements Host {
     return () => { this.listeners.delete(listener); };
   }
 
-  async dispatch(command: Command): Promise<{ notices: string[] }> {
+  async dispatch(command: Command): Promise<Answer> {
+    const before = this.state;
     const notices = this.run(command);
     for (const listener of [...this.listeners]) listener();
-    return { notices };
+    return wasTakenIn(before, this.state, command) ? { notices } : { notices, refused: true };
   }
 
   faviconUrl = (url: string): string => `${new URL(url).origin}/favicon.ico`;

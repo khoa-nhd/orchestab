@@ -1,44 +1,61 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { resolveInput } from '../../core/search';
-import type { Id, Link } from '../../core/types';
 import { useDragStore } from '../dnd/dragStore';
 import { hostname } from '../names';
+import { useDrafts } from './Drafts';
+import type { FormDraft } from './linkForms';
 
 interface Props {
-  label: string;
-  widgetId: Id;
-  link?: Link;
-  submit: (link: { url: string; title: string }) => void;
-  close: () => void;
+  form: FormDraft;
+  /** True: the link is in the widget. */
+  submit: (link: { url: string; title: string }) => Promise<boolean>;
 }
 
-/** Adds a link, or changes one. */
-export function LinkForm({ label, widgetId, link, submit, close }: Props) {
+/** Adds a link, or changes one. It stays until that has been done, or until it is cancelled. */
+export function LinkForm({ form, submit }: Props) {
+  const { key, widgetId, linkId, url, title, fresh, saving } = form;
+  const { forms } = useDrafts();
   const drag = useDragStore();
   const address = useRef<HTMLInputElement>(null);
-  const title = useRef<HTMLInputElement>(null);
   const [missing, setMissing] = useState(false);
 
   useEffect(() => {
+    if (!fresh) return;
     address.current!.focus();
     address.current!.select();
-  }, []);
+    forms.change(key, { fresh: false });
+  }, [fresh, forms, key]);
+  // One that is out of sight and has nothing in it is not worth keeping.
+  useEffect(() => () => {
+    const left = forms.all().get(key);
+    if (left && !left.written && !left.fresh) forms.close(key);
+  }, [forms, key]);
 
+  const close = () => forms.close(key);
+  /** False: there is no address. */
   const save = (): boolean => {
-    const text = address.current!.value.trim();
-    if (!text) return false;
-    const url = text === link?.url ? text : resolveInput(text);
-    close();
-    submit({ url, title: title.current!.value.trim() || hostname(url) });
+    const form = forms.all().get(key);
+    const text = form?.url.trim();
+    if (!form || !text) return false;
+    if (form.saving) return true;
+    const resolved = resolveInput(text);
+    forms.change(key, { saving: true });
+    void submit({ url: resolved, title: form.title.trim() || hostname(resolved) }).then((saved) => {
+      if (saved) close();
+      else forms.change(key, { saving: false });
+    });
     return true;
   };
   const latest = useRef(save);
   latest.current = save;
-  // A widget that is put elsewhere is a new element: what is written here would be gone.
   useEffect(() => drag.subscribeItem(() => {
     if (drag.item?.kind === 'panel' && drag.item.panel.id === widgetId) latest.current();
   }), [drag, widgetId]);
 
+  const onChange = (field: 'url' | 'title') => (e: ChangeEvent<HTMLInputElement>) => {
+    if (field === 'url') setMissing(false);
+    forms.change(key, { [field]: e.target.value, written: true });
+  };
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (save()) return;
@@ -47,7 +64,7 @@ export function LinkForm({ label, widgetId, link, submit, close }: Props) {
   };
   return (
     <form
-      className="link-form" aria-label={label} noValidate onSubmit={onSubmit}
+      className="link-form" aria-label={linkId === null ? 'Add a link' : 'Edit link'} aria-busy={saving || undefined} noValidate onSubmit={onSubmit}
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
         e.preventDefault();
@@ -56,9 +73,12 @@ export function LinkForm({ label, widgetId, link, submit, close }: Props) {
     >
       <input
         ref={address} className="inline-input" aria-label="Address" aria-invalid={missing || undefined} placeholder="Address or search"
-        defaultValue={link?.url} spellCheck={false} autoComplete="off" onChange={() => setMissing(false)}
+        value={url} readOnly={saving} spellCheck={false} autoComplete="off" onChange={onChange('url')}
       />
-      <input ref={title} className="inline-input" aria-label="Title" placeholder="Title" defaultValue={link?.title} spellCheck={false} autoComplete="off" />
+      <input
+        className="inline-input" aria-label="Title" placeholder="Title"
+        value={title} readOnly={saving} spellCheck={false} autoComplete="off" onChange={onChange('title')}
+      />
       <div className="link-form-buttons">
         <button type="button" className="button quiet" onClick={close}>Cancel</button>
         <button type="submit" className="button">Save</button>

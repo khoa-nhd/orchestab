@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { apply } from '../../src/core/apply';
+import { apply, wasTakenIn } from '../../src/core/apply';
 import { createInitialState, DEFAULT_VIEW } from '../../src/core/defaults';
 import type { AppState, BoardName, Command, Group, Id, Link, Tab, Widget } from '../../src/core/types';
 import type { Host } from '../../src/host/Host';
@@ -45,9 +45,10 @@ export function fakeHost(initial: AppState): FakeHost {
     },
     dispatch: async (command) => {
       host.sent.push(command);
+      const before = state;
       const result = apply(state, command, ctx());
       if (result.state !== state) write(result.state);
-      return { notices: host.answer };
+      return wasTakenIn(before, result.state, command) ? { notices: host.answer } : { notices: host.answer, refused: true };
     },
     faviconUrl: vi.fn((url: string, size: number) => `icon:${size}:${url}`),
     change: (edit) => {

@@ -141,6 +141,38 @@ test('a note keeps what was typed just before its page was reloaded or closed', 
   await expect.poll(async () => (await widget(b, 'note'))?.text).toBe('closed');
 });
 
+test('a link that is being written stays through a workspace switch, Frequent closing, and a reload', async ({ browser_: b, site }) => {
+  const app = await b.openApp();
+  const main = (await b.state())!.activeWorkspaceId;
+  await dispatch(app, { type: 'createWorkspace', name: 'Side' });
+  await dispatch(app, { type: 'selectWorkspace', id: main });
+  await openFrequent(app);
+  await add(app, 'Links');
+  await panel(app, 'Links').locator('.link-button').click();
+  await app.keyboard.type(`${site}/kept`);
+  const address = app.getByRole('textbox', { name: 'Address' });
+  await app.getByRole('textbox', { name: 'Title' }).fill('Giữ lại');
+  await app.getByRole('button', { name: 'Side' }).click();
+  await expect(address).toHaveCount(0);
+  await app.getByRole('button', { name: 'Main' }).click();
+  await expect(address).toHaveValue(`${site}/kept`);
+  await toggle(app).click();
+  await expect(address).toHaveCount(0);
+  await openFrequent(app);
+  await expect(address).toHaveValue(`${site}/kept`);
+  await app.reload();
+  await openFrequent(app);
+  await expect(app.getByRole('textbox', { name: 'Title' })).toHaveValue('Giữ lại');
+  await expect(toggle(app)).toBeFocused(); // it does not take the focus
+  await app.getByRole('button', { name: 'Save' }).click();
+  await expect(linksIn(app, 'Links')).toHaveText(['Giữ lại']);
+  await expect(address).toHaveCount(0);
+  await app.reload();
+  await openFrequent(app);
+  await expect(linksIn(app, 'Links')).toHaveText(['Giữ lại']);
+  await expect(address).toHaveCount(0);
+});
+
 test('a bookmark file becomes links; the page alone scrolls, and covers all of it', async ({ browser_: b, site }) => {
   await tabIn(b, site, 'one');
   const app = await b.openApp();

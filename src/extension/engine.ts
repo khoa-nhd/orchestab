@@ -1,11 +1,11 @@
-import { apply } from '../core/apply';
+import { apply, wasTakenIn } from '../core/apply';
 import { planAutopilot } from '../core/autopilot';
 import { isLive } from '../core/commands/lifecycle';
 import { createInitialState } from '../core/defaults';
 import { emptyMemory, mergeGroups, recordCreated, type SyncMemory, type SyncOp } from '../core/groupSync';
 import { beginSession, ingest, isHiddenUrl, type IngestInfo, type Snapshot } from '../core/ingest';
 import { parseBackup } from '../core/schema';
-import type { AppState, Command, Ctx, Effect, GroupColor, Id, Tab } from '../core/types';
+import type { Answer, AppState, Command, Ctx, Effect, GroupColor, Id, Tab } from '../core/types';
 import type { ChromeApi, ChromeTab, StorageApi } from './chromeApi';
 import { toSnapshot } from './snapshot';
 
@@ -132,8 +132,10 @@ export class Engine {
 
   // Public: jobs. None of them ever rejects.
 
-  async dispatch(command: Command, sender?: Ctx['sender']): Promise<{ notices: string[] }> {
-    return { notices: await this.run((job) => this.handle(job, command, sender)) };
+  async dispatch(command: Command, sender?: Ctx['sender']): Promise<Answer> {
+    const outcome = { stored: false };
+    const notices = await this.run((job) => this.handle(job, command, outcome, sender));
+    return outcome.stored ? { notices } : { notices, refused: true };
   }
 
   async reconcile(info: Partial<IngestInfo> = {}): Promise<void> {
@@ -314,7 +316,7 @@ export class Engine {
 
   // Commands
 
-  private async handle(job: Job, command: Command, sender?: Ctx['sender']): Promise<void> {
+  private async handle(job: Job, command: Command, outcome: { stored: boolean }, sender?: Ctx['sender']): Promise<void> {
     let toRun = command;
     if (command.type === 'replaceState') {
       const checked = parseBackup(JSON.stringify({ app: 'orchestab', state: command.state }));
@@ -325,7 +327,9 @@ export class Engine {
       await this.storage.local.set({ 'state.beforeImport': job.state });
       toRun = { type: 'replaceState', state: checked.backup.state };
     }
+    const before = job.state;
     await this.execute(job, toRun, sender);
+    outcome.stored = wasTakenIn(before, job.state, toRun); // whatever may go wrong from here on
     await this.settle(job);
   }
 

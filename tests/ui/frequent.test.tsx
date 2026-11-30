@@ -174,6 +174,7 @@ describe('its contents', () => {
       expect(menuItems()).toEqual(['Links', 'Note', 'To-do']);
       await user.click(item(kind));
     }
+    expect(screen.getByRole('button', { name: 'Add to the tab board' }).textContent).toBe('Add');
     await user.click(screen.getByRole('button', { name: 'Add to the tab board' }));
     expect(menuItems()).toEqual(['Note', 'To-do']);
     await user.click(item('Note'));

@@ -18,21 +18,24 @@ import { TopBar } from './TopBar';
 import { HostContext, useAppState, useHost } from './useHost';
 import { useTheme } from './useTheme';
 import { UiProvider } from './useUi';
+import { DraftProvider } from './widgets/Drafts';
 
 export function App({ host }: { host: Host }) {
   const shown = useMemo(() => optimistic(host), [host]);
   return (
     <HostContext value={shown}>
       <ToastProvider>
-        <UiProvider>
-          <MenuProvider>
-            <SelectionProvider>
-              <DndProvider>
-                <Shell />
-              </DndProvider>
-            </SelectionProvider>
-          </MenuProvider>
-        </UiProvider>
+        <DraftProvider>
+          <UiProvider>
+            <MenuProvider>
+              <SelectionProvider>
+                <DndProvider>
+                  <Shell />
+                </DndProvider>
+              </SelectionProvider>
+            </MenuProvider>
+          </UiProvider>
+        </DraftProvider>
       </ToastProvider>
     </HostContext>
   );

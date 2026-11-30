@@ -3,14 +3,17 @@ import { createPortal } from 'react-dom';
 import type { AppState, Command, Id, Widget } from '../core/types';
 import { groupTitle } from './names';
 import { useAppState, useDispatch } from './useHost';
+import { useDrafts, type DraftStore } from './widgets/Drafts';
 
 export interface DeleteTarget { kind: 'group' | 'workspace' | 'widget'; id: Id }
 
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
-function contents(widget: Widget): string {
+function contents(widget: Widget, writing: boolean): string {
   switch (widget.kind) {
-    case 'links': return count(widget.links.length, 'link');
+    case 'links': return [
+      ...(widget.links.length > 0 ? [count(widget.links.length, 'link')] : []), ...(writing ? ['a link that is not saved yet'] : []),
+    ].join(' and ');
     case 'note': return 'text';
     case 'todo': return count(widget.items.length, 'item');
   }
@@ -25,7 +28,7 @@ function removal({ kind, id }: DeleteTarget, mode: 'dissolve' | 'close'): Comman
 }
 
 /** What the dialog says; null once the target is gone. */
-function describe(state: AppState, { kind, id }: DeleteTarget): { name: string; text: string } | null {
+function describe(state: AppState, drafts: DraftStore, { kind, id }: DeleteTarget): { name: string; text: string } | null {
   if (kind === 'group') {
     const group = state.groups[id];
     return group ? {
@@ -35,7 +38,7 @@ function describe(state: AppState, { kind, id }: DeleteTarget): { name: string; 
   }
   if (kind === 'widget') {
     const widget = state.widgets[id];
-    return widget ? { name: widget.title, text: `It has ${contents(widget)}. This cannot be undone.` } : null;
+    return widget ? { name: widget.title, text: `It has ${contents(drafts.latest(widget), drafts.forms.has(id))}. This cannot be undone.` } : null;
   }
   const workspace = state.workspaces[id];
   const heir = state.workspaces[state.workspaceOrder.find((other) => other !== id) ?? ''];
@@ -52,7 +55,7 @@ function describe(state: AppState, { kind, id }: DeleteTarget): { name: string; 
 }
 
 export function DeleteDialog({ target, onClose }: { target: DeleteTarget; onClose: () => void }) {
-  const about = describe(useAppState(), target);
+  const about = describe(useAppState(), useDrafts(), target);
   const dispatch = useDispatch();
   const dialog = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
