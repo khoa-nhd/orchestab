@@ -500,12 +500,26 @@ describe('restart', () => {
   });
 
   it('a reused chromeTabId with a different URL is not matched at startup', () => {
-    for (const x of [ghost('x', 'g1', 4), tab('x', 'g1', 4)]) {
-      const s = withTabs(x);
+    for (const s of [withTabs(ghost('x', 'g1', 4)), beginSession(withTabs(tab('x', 'g1', 4)))]) {
       const r = run(s, snapOf(snapTab(4, 'https://other.test/')), STARTUP);
       expect(r.state.tabs.x).toMatchObject({ status: 'ghost', url: 'https://x.test/', title: 'Title x' });
       expect(added(s, r.state)).toMatchObject([{ chromeTabId: 4, url: 'https://other.test/', groupId: 'u1' }]);
+      expect(r.effects).toEqual([]);
     }
+  });
+
+  it('a tab that navigates while startup is still true keeps its one tile', () => {
+    const s = beginSession(withTabs(tab('a', 'g1', 1), tab('b', 'g1', 2)));
+    const first = run(s, snapOf(snapTab(50, 'https://a.test/')), STARTUP).state;
+    // Its new address is the one ghost b waits with: the tile follows its tab, b is left alone.
+    const r = run(first, snapOf(snapTab(50, 'https://b.test/')), STARTUP);
+    expect(Object.keys(r.state.tabs)).toEqual(['a', 'b']);
+    expect(r.state.tabs.a).toMatchObject({ status: 'open', chromeTabId: 50, url: 'https://b.test/', groupId: 'g1' });
+    expect(r.state.tabs.b).toEqual(first.tabs.b);
+    expect(r.effects).toEqual([]);
+    const full = run(r.state, snapOf(snapTab(50, 'https://b.test/'), snapTab(51, 'https://b.test/')), STARTUP);
+    expect(Object.keys(full.state.tabs)).toEqual(['a', 'b']);
+    expect(full.state.tabs.b).toMatchObject({ status: 'open', chromeTabId: 51 });
   });
 
   it('a tab that went missing in this same startup snapshot is reconnected by address, after older ghosts', () => {

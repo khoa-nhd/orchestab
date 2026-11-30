@@ -56,9 +56,8 @@ function usableTabs(snap: Snapshot, excluded: Set<number>): Map<number, SnapTab>
   return byId;
 }
 
-/** Gives tiles their replaced ids, in event order. Returns the live tiles that changed id. */
-function applyReplaced(tabs: Tab[], replaced: IngestInfo['replaced']): Set<Tab> {
-  const moved = new Set<Tab>();
+/** Gives tiles their replaced ids, in event order. */
+function applyReplaced(tabs: Tab[], replaced: IngestInfo['replaced']): void {
   const holder = (id: number, live: boolean) => tabs.find((t) => t.chromeTabId === id && isLive(t) === live);
   for (const [oldId, newId] of replaced) {
     if (oldId === newId) continue;
@@ -66,15 +65,13 @@ function applyReplaced(tabs: Tab[], replaced: IngestInfo['replaced']): Set<Tab> 
     if (!t || holder(newId, true)) continue; // another tile already lives in the new tab
     for (const other of tabs) if (other.chromeTabId === newId) delete other.chromeTabId;
     t.chromeTabId = newId;
-    if (isLive(t)) moved.add(t);
   }
-  return moved;
 }
 
-interface MatchInput { tabs: Tab[]; snapTabs: Map<number, SnapTab>; moved: Set<Tab>; startup: boolean }
+interface MatchInput { tabs: Tab[]; snapTabs: Map<number, SnapTab>; startup: boolean }
 
 /** Pairs tiles with snapshot tabs, each at most once. */
-function matchTabs(s: AppState, snap: Snapshot, { tabs, snapTabs, moved, startup }: MatchInput): Map<Tab, SnapTab> {
+function matchTabs(s: AppState, snap: Snapshot, { tabs, snapTabs, startup }: MatchInput): Map<Tab, SnapTab> {
   const pairs = new Map<Tab, SnapTab>();
   const taken = new Set<SnapTab>();
   const pair = (t: Tab, st: SnapTab) => {
@@ -84,12 +81,11 @@ function matchTabs(s: AppState, snap: Snapshot, { tabs, snapTabs, moved, startup
   const live = tabs.filter(isLive);
   const ghosts = tabs.filter((t) => !isLive(t));
 
-  // By chromeTabId. Ids are reused across sessions, so at startup, and for ghosts always, the address must agree too.
+  // By chromeTabId. A live tile's id is from this session (see beginSession); a ghost's may have been reused.
   for (const t of [...live, ...ghosts]) {
     const st = t.chromeTabId === undefined ? undefined : snapTabs.get(t.chromeTabId);
     if (!st || taken.has(st)) continue;
-    const idIsEnough = isLive(t) && (moved.has(t) || !startup);
-    if (idIsEnough || st.url === t.url) pair(t, st);
+    if (isLive(t) || st.url === t.url) pair(t, st);
   }
   if (!startup) return pairs;
 
@@ -158,7 +154,7 @@ export function ingest(state: AppState, snap: Snapshot, info: IngestInfo, ctx: C
   const tabs = tabsInOrder(s);
   const closed = new Set(info.closedByUser);
   const hidden = new Set(info.hidden);
-  const moved = applyReplaced(tabs, info.replaced);
+  applyReplaced(tabs, info.replaced);
 
   const leaveChrome = (t: Tab) => {
     if (t.active) t.lastActiveAt = ctx.now;
@@ -175,7 +171,7 @@ export function ingest(state: AppState, snap: Snapshot, info: IngestInfo, ctx: C
 
   const remaining = tabs.filter((t) => s.tabs[t.id]);
   const snapTabs = usableTabs(snap, new Set([...closed, ...hidden]));
-  const pairs = matchTabs(s, snap, { tabs: remaining, snapTabs, moved, startup: info.startup });
+  const pairs = matchTabs(s, snap, { tabs: remaining, snapTabs, startup: info.startup });
   const restored: Tab[] = [];
   for (const t of remaining) {
     const st = pairs.get(t);

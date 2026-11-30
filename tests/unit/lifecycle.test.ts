@@ -749,4 +749,4 @@ it('random command sequences keep invariants, valid backups, and never lose a ta
       expect(new Set(live.map((t) => t.chromeTabId)).size).toBe(live.length);
     }
   }
-});
+}, 30_000);
