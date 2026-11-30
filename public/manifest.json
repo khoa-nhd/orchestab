@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Orchestab",
+  "description": "A calm start page for switching, arranging and parking tabs.",
+  "version": "0.1.0",
+  "minimum_chrome_version": "140",
+  "incognito": "not_allowed",
+  "permissions": ["tabs", "tabGroups", "storage", "unlimitedStorage", "alarms", "scripting", "favicon"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["<all_urls>"], "js": ["dirtyTracker.js"], "run_at": "document_idle", "all_frames": false }
+  ],
+  "chrome_url_overrides": { "newtab": "newtab.html" },
+  "action": { "default_title": "Open Orchestab" },
+  "commands": {
+    "open-app": { "suggested_key": { "default": "Alt+Q" }, "description": "Open Orchestab" }
+  },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
+}

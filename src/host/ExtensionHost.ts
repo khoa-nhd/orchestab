@@ -1,0 +1,60 @@
+import { appStateSchema } from '../core/schema';
+import type { AppState, Command } from '../core/types';
+import type { Host } from './Host';
+
+/** The page's view of the engine in the service worker, which alone writes the state. */
+export class ExtensionHost implements Host {
+  readonly capabilities = { sleep: true, liveTabs: true, chromeGroups: true, newTabOverride: true };
+  readonly mode: Host['mode'] = location.pathname === '/newtab.html' ? 'newtab' : 'app';
+  readonly ready: Promise<void>;
+  currentWindowId?: number;
+  private state: AppState | undefined;
+  private readonly listeners = new Set<() => void>();
+
+  constructor() {
+    const firstState = new Promise<void>((resolve) => {
+      chrome.storage.local.onChanged.addListener(({ state }) => {
+        if (!state?.newValue) return;
+        this.state = state.newValue as AppState;
+        resolve();
+        for (const listener of [...this.listeners]) listener();
+      });
+    });
+    this.ready = this.start(firstState);
+  }
+
+  private async start(firstState: Promise<void>): Promise<void> {
+    const [{ state }, currentWindow] = await Promise.all([chrome.storage.local.get('state'), chrome.windows.getCurrent()]);
+    this.currentWindowId = currentWindow.id;
+    // Missing or unreadable, the engine is about to write it.
+    if (!this.state && appStateSchema.safeParse(state).success) this.state = state as AppState;
+    if (!this.state) await firstState;
+    if (this.mode === 'newtab' && !this.getState().settings.overrideNewTab) {
+      await chrome.tabs.update({ url: 'chrome://new-tab-page' });
+      await new Promise(() => {}); // this page is on its way out
+    }
+  }
+
+  getState(): AppState {
+    if (!this.state) throw new Error('The state is not loaded yet');
+    return this.state;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+
+  async dispatch(command: Command): Promise<{ notices: string[] }> {
+    try {
+      const answer = await chrome.runtime.sendMessage({ type: 'dispatch', command }) as { notices: string[] } | undefined;
+      return answer ?? { notices: [] };
+    } catch {
+      return { notices: ['Orchestab was updated. Reload this page.'] };
+    }
+  }
+
+  faviconUrl(url: string, size: number): string {
+    return chrome.runtime.getURL(`_favicon/?pageUrl=${encodeURIComponent(url)}&size=${size}`);
+  }
+}

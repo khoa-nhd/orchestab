@@ -48,6 +48,10 @@ export class FakeChrome {
     return this.tabs.filter((t) => t.chromeGroupId === groupId).sort((a, b) => a.index - b.index).map((t) => t.chromeTabId);
   }
 
+  newTabId(): number {
+    return ++lastId;
+  }
+
   /** A tab opened from a grouped tab joins that group. */
   create(windowId: number, over: Partial<SnapTab> = {}): number {
     const chromeTabId = over.chromeTabId ?? ++lastId;
@@ -137,7 +141,10 @@ export class FakeChrome {
     const after = moving.filter((t) => !before.includes(t));
     const rest = strip.filter((t) => !moving.includes(t));
     if (groupId === undefined) {
-      const at = this.outside(rest, rest.filter((t) => strip.indexOf(t) < first).length);
+      // A group the first tab leaves stays to the left of the new one.
+      const left = strip[first]!.chromeGroupId;
+      const last = left === -1 ? -1 : rest.findLastIndex((t) => t.chromeGroupId === left);
+      const at = last >= 0 ? last + 1 : this.outside(rest, rest.filter((t) => strip.indexOf(t) < first).length);
       this.groups.push({ chromeGroupId: target, windowId: win, title: '', color: 'grey', collapsed: false });
       rest.splice(at, 0, ...moving);
     } else {
@@ -150,6 +157,7 @@ export class FakeChrome {
     return target;
   }
 
+  /** Each tab in turn leaves its group by the nearer end; the middle one of an odd number by the right. */
   ungroup(ids: number[]): void {
     for (const id of ids) {
       const t = this.tab(id);
@@ -157,10 +165,11 @@ export class FakeChrome {
       if (g === -1) continue;
       const strip = this.strip(t.windowId);
       const others = strip.filter((x) => x !== t);
-      const wasFirst = strip.find((x) => x.chromeGroupId === g) === t;
+      const members = strip.filter((x) => x.chromeGroupId === g);
+      const toLeft = members.indexOf(t) < Math.floor(members.length / 2);
+      const first = strip.indexOf(members[0]!);
       t.chromeGroupId = -1;
-      const last = others.findLastIndex((x) => x.chromeGroupId === g);
-      this.place(t, others, wasFirst || last < 0 ? strip.indexOf(t) : last + 1);
+      this.place(t, others, toLeft ? first : first + members.length - 1);
     }
   }
 
