@@ -2,6 +2,7 @@ import { DEFAULT_VIEW } from '../defaults';
 import { isAllowedUrl } from '../schema';
 import type { AppState, Command, Ctx, Effect, Group, Id, Tab, UndoEntry, Workspace } from '../types';
 import { addPanel, clampIndex, panelAllowedOn, removePanel } from './board';
+import { createGroup } from './groups';
 
 type Cmd<T extends Command['type']> = Extract<Command, { type: T }>;
 
@@ -227,6 +228,14 @@ function originGroup(s: AppState, t: Tab, ws: Workspace): Group {
   return g;
 }
 
+function toGhost(s: AppState, t: Tab, groupId: Id, index: number, ctx: Ctx): void {
+  enterGroup(s, t, groupId, index);
+  detach(t);
+  t.status = 'ghost';
+  t.lastActiveAt = ctx.now;
+  delete t.origin;
+}
+
 /**
  * Puts inactive tabs back into their groups as ghosts. Newest entries go first: each recorded index is
  * relative to the group as it was when that batch was stashed, so batches unwind like a stack.
@@ -239,19 +248,32 @@ function leaveDrawer(s: AppState, tabs: Tab[], ctx: Ctx): void {
     for (const id of leaving) {
       const t = s.tabs[id]!;
       const g = originGroup(s, t, ws);
-      enterGroup(s, t, g.id, t.origin?.groupId === g.id ? t.origin.index : Infinity);
-      detach(t);
-      t.status = 'ghost';
-      t.lastActiveAt = ctx.now;
-      delete t.origin;
+      toGhost(s, t, g.id, t.origin?.groupId === g.id ? t.origin.index : Infinity, ctx);
     }
   }
+}
+
+function newGroup(s: AppState, { workspaceId = '', column, index }: Cmd<'restoreInactive'>, ctx: Ctx): Group | undefined {
+  const id = ctx.newId();
+  createGroup(s, {
+    type: 'createGroup', workspaceId, ...(column === undefined ? {} : { column }), ...(index === undefined ? {} : { index }),
+  }, { ...ctx, newId: () => id });
+  return s.groups[id];
 }
 
 export function restoreInactive(s: AppState, c: Cmd<'restoreInactive'>, ctx: Ctx, effects: Effect[]): boolean {
   const tabs = pickTabs(s, c.tabIds, isInactive);
   if (tabs.length === 0) return false;
-  leaveDrawer(s, tabs, ctx);
+  if (c.groupId === undefined && c.workspaceId === undefined) {
+    leaveDrawer(s, tabs, ctx);
+  } else {
+    const group = c.groupId === undefined ? newGroup(s, c, ctx) : s.groups[c.groupId];
+    if (!group) return false;
+    const leaving = new Set(tabs.map((t) => t.id));
+    for (const ws of Object.values(s.workspaces)) ws.inactiveTabIds = ws.inactiveTabIds.filter((id) => !leaving.has(id));
+    const at = clampIndex(c.index ?? Infinity, group.tabIds.length);
+    tabs.forEach((t, i) => toGhost(s, t, group.id, at + i, ctx));
+  }
   if (c.open) tabs.forEach((t, i) => materialize(s, t, ctx, effects, i === 0));
   return true;
 }

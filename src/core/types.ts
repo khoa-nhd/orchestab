@@ -62,7 +62,9 @@ export type Command =
   | { type: 'setNeverSleep'; tabIds: Id[]; value: boolean }
   | { type: 'openTab'; tabId: Id } | { type: 'openUrl'; url: string; groupId?: Id } | { type: 'closeTabs'; tabIds: Id[] }
   | { type: 'sleepTabs'; tabIds: Id[] } | { type: 'stashTabs'; tabIds: Id[] } | { type: 'stashGroup'; id: Id } | { type: 'stashWorkspace'; id: Id }
-  | { type: 'restoreInactive'; tabIds: Id[]; open: boolean } | { type: 'deleteInactive'; tabIds: Id[] } | { type: 'undo'; entryId?: Id }
+  // To where they were; or into a group, at `index` or the end; or into a new group in a cell of the tab board.
+  | { type: 'restoreInactive'; tabIds: Id[]; open: boolean; groupId?: Id; workspaceId?: Id; column?: number; index?: number }
+  | { type: 'deleteInactive'; tabIds: Id[] } | { type: 'undo'; entryId?: Id }
   | { type: 'createWidget'; workspaceId: Id; board: BoardName; kind: Widget['kind'] }
   | { type: 'updateWidget'; id: Id; patch: Record<string, unknown> } | { type: 'deleteWidget'; id: Id }
   | { type: 'addLinks'; widgetId: Id; links: { url: string; title: string }[]; index: number }

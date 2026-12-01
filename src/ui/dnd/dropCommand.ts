@@ -20,6 +20,10 @@ function dropTabs(state: AppState, ids: Id[], target: DropTarget): Command | nul
   const active = tabs.filter((t) => t.status !== 'inactive');
   const tabIds = active.map((t) => t.id);
   const workspaceId = state.activeWorkspaceId;
+  const entries = active.length === 0 && tabs.length > 0; // dragged out of Inactive
+  const restore = (where: Partial<Extract<Command, { type: 'restoreInactive' }>>): Command => (
+    { type: 'restoreInactive', tabIds: tabs.map((t) => t.id), open: false, ...where }
+  );
   switch (target.kind) {
     case 'links':
       return tabs.length > 0 && state.widgets[target.widgetId]?.kind === 'links'
@@ -30,17 +34,20 @@ function dropTabs(state: AppState, ids: Id[], target: DropTarget): Command | nul
       return active.length > 0 ? { type: 'stashTabs', tabIds } : null;
     case 'group': {
       const group = state.groups[target.groupId];
+      if (group && entries) return restore({ groupId: group.id, index: target.index });
       if (!group || active.length === 0 || sameValue(moved(group.tabIds, tabIds, target.index), group.tabIds)) return null;
       return { type: 'moveTabs', tabIds, groupId: group.id, index: target.index };
     }
     case 'cell': {
       const { board, column, index } = target;
-      if (board !== 'tabs' || active.length === 0 || !state.workspaces[workspaceId]?.boards.tabs[column]) return null;
+      if (board !== 'tabs' || tabs.length === 0 || !state.workspaces[workspaceId]?.boards.tabs[column]) return null;
+      if (entries) return restore({ workspaceId, column, index });
       return { type: 'createGroup', workspaceId, tabIds, column, index };
     }
     case 'workspace': {
       const workspace = state.workspaces[target.id];
-      if (!workspace || active.every((t) => t.groupId === workspace.ungroupedId)) return null;
+      if (workspace && entries) return restore({ groupId: workspace.ungroupedId });
+      if (!workspace || active.length === 0 || active.every((t) => t.groupId === workspace.ungroupedId)) return null;
       return { type: 'moveTabsToWorkspace', tabIds, workspaceId: workspace.id };
     }
   }

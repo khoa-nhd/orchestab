@@ -66,6 +66,22 @@ describe('dropCommand', () => {
     expect(dropCommand(s, tabs('c', 'a'), { kind: 'inactive' })).toEqual({ type: 'stashTabs', tabIds: ['c', 'a'] });
   });
 
+  it('Inactive entries on a group, a cell or a workspace -> one restoreInactive; on Inactive nothing', () => {
+    const s = apply(board(), { type: 'stashTabs', tabIds: ['a', 'b'] }, ctx).state;
+    const into = (where: object) => ({ type: 'restoreInactive', tabIds: ['a'], open: false, ...where });
+    expect(dropCommand(s, tabs('a'), onGroup('g2', 1))).toEqual(into({ groupId: 'g2', index: 1 }));
+    expect(dropCommand(s, tabs('a'), onGroup('g1', 0))).toEqual(into({ groupId: 'g1', index: 0 }));
+    expect(dropCommand(s, tabs('a'), onCell(3, 0))).toEqual(into({ workspaceId: 'w1', column: 3, index: 0 }));
+    expect(dropCommand(s, tabs('a'), onWorkspace('w2'))).toEqual(into({ groupId: 'w2-u' }));
+    expect(dropCommand(s, tabs('a'), onWorkspace('w1'))).toEqual(into({ groupId: 'u1' }));
+    expect(dropCommand(s, tabs('a'), { kind: 'inactive' })).toBeNull();
+    expect(dropCommand(s, tabs('a'), onGroup('gone', 0))).toBeNull();
+    expect(dropCommand(s, tabs('a'), onWorkspace('gone'))).toBeNull();
+    expect(dropCommand(s, tabs('a'), onCell(9, 0))).toBeNull();
+    expect(dropCommand(s, tabs('a'), { kind: 'frequent' })).toEqual({ type: 'pinTabs', tabIds: ['a'], workspaceId: 'w1' });
+    expect(dropCommand(s, tabs('a', 'c'), onGroup('g2', 0))).toMatchObject({ type: 'moveTabs', tabIds: ['c'] }); // mixed: the open ones
+  });
+
   it('tabs on frequent -> pinTabs and the tabs stay', () => {
     const s = board();
     const command = dropCommand(s, tabs('a', 'd'), { kind: 'frequent' });
@@ -157,13 +173,12 @@ describe('dropCommand', () => {
     }
   });
 
-  it('leaves inactive tabs where they are', () => {
+  it('leaves inactive tabs that come along with others where they are', () => {
     const s = board();
     s.tabs.a!.status = 'inactive';
     s.groups.g1!.tabIds = ['b', 'c'];
     s.workspaces.w1!.inactiveTabIds = ['a'];
     for (const target of [onGroup('g2', 0), onCell(3, 0), onWorkspace('w2'), { kind: 'inactive' }] as DropTarget[]) {
-      expect(dropCommand(s, tabs('a'), target)).toBeNull();
       expect(dropCommand(s, tabs('a', 'b'), target)).toMatchObject({ tabIds: ['b'] });
     }
   });

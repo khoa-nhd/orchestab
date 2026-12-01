@@ -1,4 +1,5 @@
 import { ChevronsDownUp, ChevronsUpDown, FolderPlus, Search, Settings, Star } from 'lucide-react';
+import { allCollapsed } from '../core/commands/board';
 import { Clock } from './Clock';
 import { placeOn, useDropTarget } from './dnd/dragStore';
 import { useAppState, useDispatch } from './useHost';
@@ -14,9 +15,8 @@ export function TopBar() {
     item.kind === 'tabs' ? placeOn({ kind: 'frequent' }, hit.closest('button')!) : null
   ));
   const { activeWorkspaceId: workspaceId, settings: { clock } } = state;
-  const panels = state.workspaces[workspaceId]!.boards.tabs.flat();
-  const allCollapsed = panels.every((p) => (p.kind === 'group' ? state.groups[p.id] : state.widgets[p.id])?.collapsed);
-  const collapse = allCollapsed ? 'Expand all' : 'Collapse all';
+  const collapsed = allCollapsed(state, workspaceId);
+  const collapse = collapsed ? 'Expand all' : 'Collapse all';
   return (
     <header className="topbar">
       <h1 className="wordmark">Orchestab</h1>
@@ -41,9 +41,9 @@ export function TopBar() {
         </button>
         <button
           className="icon-button" aria-label={collapse} title={collapse}
-          onClick={() => dispatch({ type: 'setAllCollapsed', workspaceId, board: 'tabs', collapsed: !allCollapsed })}
+          onClick={() => dispatch({ type: 'setAllCollapsed', workspaceId, board: 'tabs', collapsed: !collapsed })}
         >
-          {allCollapsed ? <ChevronsUpDown size={16} /> : <ChevronsDownUp size={16} />}
+          {collapsed ? <ChevronsUpDown size={16} /> : <ChevronsDownUp size={16} />}
         </button>
         <button
           className="icon-button" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-expanded={ui.settingsOpen}

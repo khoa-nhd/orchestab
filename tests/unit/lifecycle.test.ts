@@ -585,6 +585,37 @@ describe('restoreInactive', () => {
     expect(s2.groups.g1).toMatchObject({ workspaceId: 'w2', title: 'Group g1', tabIds: ['z'] });
   });
 
+  it('into a group: at the index, in the order given, also in another workspace; the origin is not rebuilt', () => {
+    const st = run(base(), { type: 'stashGroup', id: 'g2' }).state;
+    const r = run(st, { type: 'restoreInactive', tabIds: ['z', 'nope', 'd'], open: false, groupId: 'g3', index: 0 });
+    expect(r.effects).toEqual([]);
+    expect(r.state.groups.g3!.tabIds).toEqual(['z', 'd', 'h']);
+    for (const id of ['z', 'd']) {
+      expect(r.state.tabs[id]).toMatchObject({ status: 'ghost', groupId: 'g3', lastActiveAt: NOW });
+      expect(r.state.tabs[id]!.origin).toBeUndefined();
+    }
+    expect(r.state.groups.g2).toBeUndefined();
+    expect(r.state.workspaces.w1!.inactiveTabIds).toEqual([]);
+    expect(run(st, { type: 'restoreInactive', tabIds: ['z'], open: false, groupId: 'g3' }).state.groups.g3!.tabIds).toEqual(['h', 'z']);
+    const open = run(st, { type: 'restoreInactive', tabIds: ['z'], open: true, groupId: 'g3', index: 0 }, app);
+    expect(ofType(open, 'create').map((e) => e.tabId)).toEqual(['z']);
+  });
+
+  it('into a cell: a new group there', () => {
+    const st = run(base(), { type: 'stashTabs', tabIds: ['a'] }).state;
+    const r = run(st, { type: 'restoreInactive', tabIds: ['z', 'a'], open: false, workspaceId: 'w2', column: 1, index: 0 });
+    const [ref] = r.state.workspaces.w2!.boards.tabs[1]!;
+    expect(r.state.groups[ref!.id]).toMatchObject({ workspaceId: 'w2', kind: 'normal', title: '', color: 'grey', tabIds: ['z', 'a'] });
+    expect(r.state.tabs.z).toMatchObject({ status: 'ghost', groupId: ref!.id });
+    expect(r.state.groups.g1!.tabIds).toEqual(['b', 'c', 'x']);
+  });
+
+  it('into a group or a workspace that is gone: nothing happens', () => {
+    expectNoop(base(), { type: 'restoreInactive', tabIds: ['z'], open: false, groupId: 'nope', index: 0 });
+    expectNoop(base(), { type: 'restoreInactive', tabIds: ['z'], open: true, workspaceId: 'nope', column: 0, index: 0 });
+    expectNoop(base(), { type: 'restoreInactive', tabIds: ['a'], open: false, workspaceId: 'w1', column: 0, index: 0 });
+  });
+
   it('is a no-op when no id is inactive', () => {
     expectNoop(base(), { type: 'restoreInactive', tabIds: ['a', 'nope'], open: true }, newtab);
   });

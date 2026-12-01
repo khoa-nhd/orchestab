@@ -90,6 +90,12 @@ export function setAllCollapsed(s: AppState, c: Cmd<'setAllCollapsed'>): boolean
   return changed;
 }
 
+/** Whether every panel on the tab board is collapsed. */
+export function allCollapsed(s: AppState, workspaceId: string): boolean {
+  return (s.workspaces[workspaceId]?.boards.tabs.flat() ?? [])
+    .every((p) => (p.kind === 'group' ? s.groups[p.id] : s.widgets[p.id])?.collapsed);
+}
+
 /** Resizes every board to `columns`; overflow columns are merged, in order, into the last one. */
 export function resizeBoards(s: AppState, columns: number): void {
   for (const ws of Object.values(s.workspaces)) {
