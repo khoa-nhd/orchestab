@@ -66,6 +66,47 @@
 .dialog-text { margin-top: 6px; color: var(--muted); overflow-wrap: anywhere; text-wrap: pretty; }
 .dialog-buttons { display: flex; gap: 8px; margin-top: 20px; }
 
+/* Popovers */
+
+.recently-closed { position: relative; }
+.popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(340px, calc(100vw - 32px));
+  max-height: min(460px, calc(100vh - var(--topbar-height) - 24px));
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  outline: none;
+  background: var(--overlay);
+  box-shadow: var(--shadow);
+  animation: appear var(--motion);
+}
+.popover-title { flex: none; padding: 12px 14px 6px; font-size: 12px; font-weight: 600; }
+.popover-empty { padding: 0 14px 14px; color: var(--muted); }
+.closed-list {
+  padding: 0 6px 6px;
+  overflow-y: auto;
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
+}
+.closed-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 8px;
+  border-radius: var(--radius-tile);
+}
+.closed-entry:is(:hover, :focus-within) { background: var(--hover); }
+.closed-entry > svg { color: var(--muted); }
+.closed-text { flex: 1; min-width: 0; }
+.closed-label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.closed-time { color: var(--muted); font-size: 11px; line-height: 14px; }
+.closed-entry:is(:hover, :focus-within) .closed-time { color: var(--text); }
+
 /* Palette */
 
 .palette-backdrop { place-items: start center; padding-top: min(14vh, 120px); }

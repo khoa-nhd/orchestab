@@ -8,6 +8,8 @@ let n = 0;
 const ctx = (): Ctx => ({ now: Date.now(), newId: () => `expected-${++n}` });
 
 export interface OptimisticHost extends Host {
+  /** Tells of every single command, before it is sent. */
+  onSent(listener: (command: Command) => void): () => void;
   /**
    * Sends commands and shows what they should lead to until the host has its next state, at most for 1.5 s. Several
    * go one after the other, while all went well, and the host's state is shown once it has them all. */
@@ -20,6 +22,7 @@ export function optimistic(host: Host): OptimisticHost {
   let expected: { state: AppState; reached: () => boolean } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
+  const sentListeners = new Set<(command: Command) => void>();
   let unsubscribe: (() => void) | undefined;
   const emit = () => { for (const listener of [...listeners]) listener(); };
   const forget = () => {
@@ -33,7 +36,14 @@ export function optimistic(host: Host): OptimisticHost {
     get currentWindowId() { return host.currentWindowId; },
     get mode() { return host.mode; },
     get ready() { return host.ready; },
-    dispatch: (command) => host.dispatch(command),
+    dispatch: (command) => {
+      for (const listener of [...sentListeners]) listener(command);
+      return host.dispatch(command);
+    },
+    onSent: (listener) => {
+      sentListeners.add(listener);
+      return () => { sentListeners.delete(listener); };
+    },
     faviconUrl: (url, size) => host.faviconUrl(url, size),
     onNotice: (listener) => host.onNotice?.(listener) ?? (() => {}),
     getState,

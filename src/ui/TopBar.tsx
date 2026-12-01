@@ -2,6 +2,7 @@ import { ChevronsDownUp, ChevronsUpDown, FolderPlus, Search, Settings, Star } fr
 import { allCollapsed } from '../core/commands/board';
 import { Clock } from './Clock';
 import { placeOn, useDropTarget } from './dnd/dragStore';
+import { RecentlyClosed } from './RecentlyClosed';
 import { useAppState, useDispatch } from './useHost';
 import { useUi } from './useUi';
 import { AddWidget } from './widgets/AddWidget';
@@ -22,7 +23,7 @@ export function TopBar() {
       <h1 className="wordmark">Orchestab</h1>
       <WorkspaceTabs />
       <button
-        className="search-button" aria-label="Search" aria-haspopup="dialog" aria-expanded={ui.paletteOpen}
+        className="search-button" data-search="" aria-label="Search" aria-haspopup="dialog" aria-expanded={ui.paletteOpen}
         onClick={() => ui.setPaletteOpen(!ui.paletteOpen)}
       >
         <Search size={14} /><span>Search</span>
@@ -45,6 +46,7 @@ export function TopBar() {
         >
           {collapsed ? <ChevronsUpDown size={16} /> : <ChevronsDownUp size={16} />}
         </button>
+        <RecentlyClosed />
         <button
           className="icon-button" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-expanded={ui.settingsOpen}
           onClick={() => ui.setSettingsOpen(!ui.settingsOpen)}

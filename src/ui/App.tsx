@@ -16,6 +16,7 @@ import './widgets.css';
 import { Palette } from './Palette';
 import { ToastProvider, useToast } from './Toasts';
 import { TopBar } from './TopBar';
+import { Undo } from './Undo';
 import { HostContext, useAppState, useHost } from './useHost';
 import { useTheme } from './useTheme';
 import { UiProvider } from './useUi';
@@ -56,6 +57,7 @@ function Shell() {
         <Board key={activeWorkspaceId} board="tabs" workspaceId={activeWorkspaceId} />
       </Marquee>
       <Palette />
+      <Undo />
     </>
   );
 }

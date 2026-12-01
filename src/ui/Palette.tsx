@@ -52,7 +52,11 @@ function OpenPalette({ close }: { close: () => void }) {
   useLayoutEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     input.current!.focus();
-    return () => { if (opener?.isConnected) opener.focus({ preventScroll: true }); };
+    return () => {
+      // What it was opened from may have closed meanwhile.
+      const back = opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-search]');
+      back?.focus({ preventScroll: true });
+    };
   }, []);
   useLayoutEffect(() => {
     list.current!.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
