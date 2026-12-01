@@ -3,12 +3,13 @@ import { memo, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } fr
 import { sameValue } from '../core/commands/board';
 import type { AppState, GroupColor, Id, Tab, Workspace } from '../core/types';
 import { menuPoint, useMenu } from './ContextMenu';
-import { placeOn, useDragged, useDragStore, useDropTarget, useIsDragged } from './dnd/dragStore';
+import { boxOf, useDragged, useDragStore, useDropTarget, useIsDragged } from './dnd/dragStore';
 import { Favicon } from './Favicon';
 import { groupTitle, hostname, tabTitle } from './names';
 import { useAppState, useDispatch } from './useHost';
 import { useUi } from './useUi';
 
+const MARK = 4; // from the edges of the bar to the mark of a drop
 const SHOWN = 0.6; // of the window, at most, when it opens
 
 interface Section { id: Id; title: string; color: GroupColor; tabs: Tab[] }
@@ -39,7 +40,11 @@ export function InactiveDrawer({ workspaceId }: { workspaceId: Id }) {
   const bar = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  const dropTarget = useDropTarget((_point, item) => (item.kind === 'tabs' ? placeOn({ kind: 'inactive' }, bar.current!) : null));
+  const dropTarget = useDropTarget((_point, item) => {
+    if (item.kind !== 'tabs') return null;
+    const { left, top, width, height } = boxOf(bar.current!); // as wide as the window: the mark stays inside of it
+    return { target: { kind: 'inactive' }, mark: { kind: 'box', box: { left: left + MARK, top: top + MARK, width: width - 2 * MARK, height: height - 2 * MARK } } };
+  });
   const workspace = state.workspaces[workspaceId]!;
   const all = workspace.inactiveTabIds;
 
