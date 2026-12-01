@@ -9,6 +9,8 @@ export interface Ui {
   frequentOpen: boolean; setFrequentOpen: (open: boolean) => void;
   settingsOpen: boolean; setSettingsOpen: (open: boolean) => void;
   paletteOpen: boolean; setPaletteOpen: (open: boolean) => void;
+  /** Whether the name of a new workspace is being entered. */
+  addingWorkspace: boolean; setAddingWorkspace: (adding: boolean) => void;
   /** The group whose name is being edited. */
   renamingGroupId: Id | null; setRenamingGroupId: (id: Id | null) => void;
   /** Adds a group to the workspace, with these tabs, and edits its name. */
@@ -42,6 +44,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [frequentOpen, setFrequentOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [addingWorkspace, setAddingWorkspace] = useState(false);
   const [renamingGroupId, setRenamingGroupId] = useState<Id | null>(null);
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
   const asked = useRef<{ workspaceId: Id; known: Set<Id>; until: number } | null>(null); // known: the groups there were
@@ -86,8 +89,8 @@ export function UiProvider({ children }: { children: ReactNode }) {
 
   const ui = useMemo<Ui>(() => ({
     frequentOpen, setFrequentOpen, settingsOpen, setSettingsOpen, paletteOpen, setPaletteOpen,
-    renamingGroupId, setRenamingGroupId, createGroup, requestDelete,
-  }), [frequentOpen, settingsOpen, paletteOpen, renamingGroupId, createGroup, requestDelete]);
+    addingWorkspace, setAddingWorkspace, renamingGroupId, setRenamingGroupId, createGroup, requestDelete,
+  }), [frequentOpen, settingsOpen, paletteOpen, addingWorkspace, renamingGroupId, createGroup, requestDelete]);
 
   return (
     <UiContext value={ui}>

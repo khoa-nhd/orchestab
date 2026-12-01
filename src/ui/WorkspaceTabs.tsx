@@ -41,7 +41,7 @@ export function WorkspaceTabs() {
   const ui = useUi();
   const openMenu = useMenu();
   const [renaming, setRenaming] = useState<Id | null>(null);
-  const [adding, setAdding] = useState(false);
+  const { addingWorkspace: adding, setAddingWorkspace: setAdding } = ui;
   const strip = useSidewaysWheel();
   const dropTarget = useDropTarget(onWorkspaces);
 

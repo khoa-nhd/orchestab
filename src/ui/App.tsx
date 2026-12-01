@@ -13,6 +13,7 @@ import './board.css';
 import './overlays.css';
 import './dnd/dnd.css';
 import './widgets.css';
+import { Palette } from './Palette';
 import { ToastProvider, useToast } from './Toasts';
 import { TopBar } from './TopBar';
 import { HostContext, useAppState, useHost } from './useHost';
@@ -54,6 +55,7 @@ function Shell() {
         <Frequent workspaceId={activeWorkspaceId} />
         <Board key={activeWorkspaceId} board="tabs" workspaceId={activeWorkspaceId} />
       </Marquee>
+      <Palette />
     </>
   );
 }

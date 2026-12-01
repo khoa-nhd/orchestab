@@ -66,6 +66,75 @@
 .dialog-text { margin-top: 6px; color: var(--muted); overflow-wrap: anywhere; text-wrap: pretty; }
 .dialog-buttons { display: flex; gap: 8px; margin-top: 20px; }
 
+/* Palette */
+
+.palette-backdrop { place-items: start center; padding-top: min(14vh, 120px); }
+.palette {
+  display: flex;
+  flex-direction: column;
+  width: min(620px, 100%);
+  max-height: min(480px, calc(100vh - 160px));
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  background: var(--overlay);
+  box-shadow: var(--shadow);
+}
+.palette-field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+}
+.palette-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font-size: 14px;
+}
+.palette-field input::placeholder { color: var(--muted); opacity: 1; }
+.palette-list {
+  --icon: 16px;
+  padding: 6px;
+  overflow-y: auto;
+  scrollbar-color: var(--border-strong) transparent;
+  scrollbar-width: thin;
+  scroll-padding-block: 6px;
+  user-select: none;
+}
+.palette-heading { padding: 8px 10px 4px; color: var(--muted); font-size: 11px; font-weight: 500; line-height: 16px; }
+.palette-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-tile);
+}
+.palette-option[aria-selected='true'] { background: var(--pressed); }
+.palette-icon { display: grid; flex: none; place-items: center; width: 16px; color: var(--muted); }
+.palette-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-subtitle {
+  flex: 1 1000 0;
+  min-width: 120px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-option[aria-selected='true'] :is(.palette-subtitle, .palette-icon, .tile-mark) { color: var(--text); }
+
 /* Toasts */
 
 .toasts {

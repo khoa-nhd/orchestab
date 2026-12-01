@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { Id } from '../core/types';
 import { Board } from './Board';
 import { boxOf, useDragStore, useDropTarget } from './dnd/dragStore';
+import { isOverlayOpen, isTyping } from './shortcuts';
 import { useAppState } from './useHost';
 import { useUi } from './useUi';
 import { AddWidget } from './widgets/AddWidget';
@@ -9,23 +10,21 @@ import { ImportBookmarks } from './widgets/ImportBookmarks';
 
 const SLIDE = 220; // a little longer than the animation
 const MARK = 6; // from the edges to the mark of a drop
-const TEXT_FIELD = 'input:not([type="checkbox"], [type="file"]), textarea, select, [contenteditable]';
 
 /** The F key opens and closes Frequent, where it is not meant for something else. */
 function useShortcut(): void {
-  const { frequentOpen, setFrequentOpen, paletteOpen } = useUi();
+  const { frequentOpen, setFrequentOpen } = useUi();
   const drag = useDragStore();
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== 'f' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
-      if (e.defaultPrevented || e.repeat || e.isComposing || drag.item || paletteOpen) return;
-      if ((e.target as Element).closest?.(TEXT_FIELD) || document.querySelector('[role="menu"], [role="dialog"]')) return;
+      if (e.defaultPrevented || e.repeat || drag.item || isTyping(e) || isOverlayOpen()) return;
       e.preventDefault();
       setFrequentOpen(!frequentOpen);
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [frequentOpen, setFrequentOpen, paletteOpen, drag]);
+  }, [frequentOpen, setFrequentOpen, drag]);
 }
 
 /** The widgets of a workspace, above its tabs. It has its full height when it is open: the page scrolls, not this. */
