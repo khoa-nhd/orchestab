@@ -64,6 +64,19 @@
 }
 .dialog-title { font-size: 14px; font-weight: 600; line-height: 20px; overflow-wrap: anywhere; }
 .dialog-text { margin-top: 6px; color: var(--muted); overflow-wrap: anywhere; text-wrap: pretty; }
+.dialog-field { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.dialog-field span { flex: none; }
+.select {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-tile);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+}
 .dialog-buttons { display: flex; gap: 8px; margin-top: 20px; }
 
 /* Popovers */
@@ -181,7 +194,7 @@
 .toasts {
   position: fixed;
   z-index: 110;
-  bottom: 16px;
+  bottom: 52px; /* above the Inactive bar */
   left: 50%;
   display: flex;
   flex-direction: column;

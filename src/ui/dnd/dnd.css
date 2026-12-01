@@ -2,8 +2,8 @@
 
 /* Nothing is selected as text by a marquee or a drag; fields stay as they are. */
 main, .topbar { user-select: none; }
-main { min-height: calc(100vh - var(--topbar-height)); }
-.board { min-height: calc(100vh - var(--topbar-height)); align-items: stretch; padding-bottom: 76px; } /* room for the Inactive bar */
+main { display: flex; flex-direction: column; min-height: calc(100vh - var(--topbar-height)); }
+.board { flex: 1 0 auto; align-items: stretch; padding-bottom: 32px; }
 
 /* While something is dragged */
 
@@ -79,25 +79,6 @@ main { min-height: calc(100vh - var(--topbar-height)); }
   line-height: 22px;
   white-space: nowrap;
   translate: -50%;
-}
-
-.inactive-zone {
-  position: fixed;
-  z-index: 40;
-  right: 20px;
-  bottom: 16px;
-  left: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  height: 44px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-panel);
-  background: var(--overlay);
-  box-shadow: var(--shadow);
-  font-weight: 500;
-  animation: appear var(--motion);
 }
 
 /* Selection */

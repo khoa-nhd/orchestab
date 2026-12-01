@@ -68,6 +68,10 @@ export function UiProvider({ children }: { children: ReactNode }) {
 
   const requestDelete = useCallback((target: DeleteTarget) => {
     const { groups, workspaces, widgets } = host.getState();
+    if (target.kind === 'inactive') {
+      setDeleting(target);
+      return;
+    }
     if (target.kind === 'widget') {
       const widget = widgets[target.id];
       if (widget && (drafts.forms.has(widget.id) || !isEmpty(drafts.latest(widget)))) setDeleting(target);

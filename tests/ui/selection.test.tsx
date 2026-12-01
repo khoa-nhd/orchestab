@@ -287,18 +287,19 @@ describe('dragging', () => {
     expect(host.sent[1]).toEqual({ type: 'stashTabs', tabIds: ['a2', 'b1', 'c1'] });
   });
 
-  it('the Frequent button and the Inactive bar take tabs; the bar is there only while tabs are dragged', async () => {
+  it('the Frequent button and the Inactive bar take tabs; the bar says so only while tabs are dragged', async () => {
     const { host } = renderApp(board());
-    expect(screen.queryByTestId('inactive-zone')).toBeNull();
+    const says = () => screen.getByTestId('inactive-zone').textContent!.includes('Move to Inactive');
+    expect(says()).toBe(false);
     await pick(tile('a1'));
-    expect(screen.getByTestId('inactive-zone').textContent).toContain('Inactive');
+    expect(says()).toBe(true);
     await moveTo(button('Frequent'));
     await release();
-    expect(screen.queryByTestId('inactive-zone')).toBeNull();
+    expect(says()).toBe(false);
     expect(host.sent).toEqual([{ type: 'pinTabs', tabIds: ['a1'], workspaceId: 'w1' }]);
     await pick(screen.getByRole('heading', { name: 'A' }));
     expect(card()!.textContent).toContain('A');
-    expect(screen.queryByTestId('inactive-zone')).toBeNull();
+    expect(says()).toBe(false);
     await moveTo(button('Side'));
     await release();
     expect(host.sent[1]).toEqual({ type: 'moveGroupToWorkspace', id: 'A', workspaceId: 'w2' });

@@ -55,7 +55,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-h1, h2, p, ul { margin: 0; padding: 0; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
 ul { list-style: none; }
 
 button, input {
@@ -132,7 +132,7 @@ svg { flex: none; stroke-width: 1.75; }
 .button.quiet[aria-expanded='true'] { background: var(--pressed); }
 .button.primary { border-color: transparent; background: var(--text); color: var(--bg); }
 .button.primary:hover { background: color-mix(in srgb, var(--text) 88%, var(--bg)); }
-.button.danger { color: var(--danger); }
+.button.danger, .button.quiet.danger { color: var(--danger); }
 
 .inline-input {
   min-width: 0;

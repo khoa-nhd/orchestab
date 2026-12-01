@@ -6,6 +6,7 @@ import { DndProvider } from './dnd/DndProvider';
 import { Marquee } from './dnd/Marquee';
 import { SelectionProvider } from './dnd/useSelection';
 import { Frequent } from './Frequent';
+import { InactiveDrawer } from './InactiveDrawer';
 import { optimistic } from './optimistic';
 import './theme.css';
 import './shell.css';
@@ -13,6 +14,7 @@ import './board.css';
 import './overlays.css';
 import './dnd/dnd.css';
 import './widgets.css';
+import './drawer.css';
 import { Palette } from './Palette';
 import { ToastProvider, useToast } from './Toasts';
 import { TopBar } from './TopBar';
@@ -55,6 +57,7 @@ function Shell() {
       <Marquee>
         <Frequent workspaceId={activeWorkspaceId} />
         <Board key={activeWorkspaceId} board="tabs" workspaceId={activeWorkspaceId} />
+        <InactiveDrawer key={`inactive:${activeWorkspaceId}`} workspaceId={activeWorkspaceId} />
       </Marquee>
       <Palette />
       <Undo />

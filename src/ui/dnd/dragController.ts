@@ -21,7 +21,7 @@ type Source = Exclude<Dragged, { kind: 'tabs' }> | { kind: 'tab'; id: Id };
 function sourceAt(element: Element): { source: Source; node: HTMLElement } | null {
   const interactive = element.closest<HTMLElement>('button, input, textarea, select, a, [contenteditable]');
   if (interactive) {
-    const { tabId, workspaceId, linkId } = interactive.dataset;
+    const { tabId = interactive.dataset.inactiveId, workspaceId, linkId } = interactive.dataset;
     if (tabId !== undefined) return { source: { kind: 'tab', id: tabId }, node: interactive };
     if (workspaceId !== undefined) return { source: { kind: 'workspace', id: workspaceId }, node: interactive };
     const widget = linkId !== undefined ? panelOf(interactive) : null;
@@ -63,7 +63,7 @@ export class DragController {
     this.stopFocusing?.();
     const target = event.target as Element;
     const found = sourceAt(target);
-    if (!found || (isKeyboard(event) && (found.source.kind !== 'tab' || found.node !== target))) return null;
+    if (!found || (isKeyboard(event) && (found.node.dataset.tabId === undefined || found.node !== target))) return null;
     this.pressed = found.source;
     this.listen(isKeyboard(event) ? null : { x: event.clientX, y: event.clientY });
     return found.node;

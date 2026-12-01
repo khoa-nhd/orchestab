@@ -329,7 +329,7 @@ describe('deleting', () => {
     await workspaceMenu('Side');
     await user.click(item('Delete workspace'));
     expect(host.sent).toEqual([
-      { type: 'deleteWorkspace', id: 'w3', mode: 'dissolve' }, { type: 'deleteWorkspace', id: 'w2', mode: 'dissolve' },
+      { type: 'deleteWorkspace', id: 'w3', mode: 'dissolve', targetId: 'w1' }, { type: 'deleteWorkspace', id: 'w2', mode: 'dissolve' },
     ]);
     await workspaceMenu('Main');
     expect(item('Delete workspace').getAttribute('aria-disabled')).toBe('true');
