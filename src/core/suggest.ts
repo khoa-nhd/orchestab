@@ -1,5 +1,5 @@
 import { isAllowedUrl } from './schema';
-import { fold, NO_MATCH, rankOf, search, strongTabs, webResult, type SearchResult } from './search';
+import { NO_MATCH, rankOf, search, strongTabs, textOf, webResult, type SearchResult } from './search';
 import type { AppState, Widget } from './types';
 
 /** A page from Chrome's history. */
@@ -13,8 +13,12 @@ const GOOGLE = 4;
 const SEARCHES = 3;
 const PAGES = 5;
 
-/** For comparing addresses: without scheme, "www.", trailing "/" and "#hash"; the host in lower case. */
+/** For comparing addresses: without scheme, "www.", default port, trailing "/" and "#hash"; the host in lower case. */
 export function normalizeUrl(url: string): string {
+  try {
+    const { host, pathname, search } = new URL(url);
+    if (host !== '') return host.replace(/^www\./, '') + pathname.replace(/\/$/, '') + search;
+  } catch { /* not an address: compare its text */ }
   const [, host = '', rest = ''] = /^(?:[a-z][a-z\d+.-]*:(?:\/\/)?)?([^/?#]*)([^#]*)/i.exec(url) ?? [];
   return (host.toLowerCase().replace(/^www\./, '') + rest).replace(/\/$/, '');
 }
@@ -41,7 +45,7 @@ function texts(list: string[], seen: Set<string>, max: number, keep: (text: stri
   const found: string[] = [];
   for (const raw of list) {
     const text = raw.trim();
-    const key = fold(text);
+    const key = textOf(text);
     if (found.length === max) break;
     if (text === '' || seen.has(key) || !keep(text)) continue;
     seen.add(key);
@@ -56,7 +60,8 @@ const isWeb = (url: string) => /^https?:\/\//i.test(url) && isAllowedUrl(url);
 /** History pages the query finds that are not open tabs or Frequent links: the best match, then the most visited, then the latest. */
 function historyRows(state: AppState, query: string, pages: HistoryPage[]): SearchResult[] {
   const links = Object.values(state.widgets).flatMap((w: Widget) => (w.kind === 'links' ? w.links : []));
-  const known = new Set([...Object.values(state.tabs), ...links].map((x) => normalizeUrl(x.url)));
+  const open = Object.values(state.tabs).filter((t) => t.status !== 'inactive'); // an Inactive tab does not hide its page
+  const known = new Set([...open, ...links].map((x) => normalizeUrl(x.url)));
   const ranked = pages
     .filter((p) => isWeb(p.url) && searchTermOf(p.url) === undefined)
     .map((p) => ({ p, rank: rankOf(query, p) }))
@@ -85,7 +90,7 @@ export function suggest(state: AppState, query: string, remote: Remote | undefin
   if (query.trim() === '') return search(state, '', limit);
   const strong = strongTabs(state, query, STRONG);
   const shown = new Set(strong.map((r) => r.id));
-  const seen = new Set([fold(query.trim())]);
+  const seen = new Set([textOf(query)]);
   const google = texts(remote?.google ?? [], seen, GOOGLE).map((text): SearchResult => (
     { kind: 'suggestion', id: `suggestion:${text}`, title: text, subtitle: '', command: googleSearch(text) }
   ));
@@ -105,13 +110,16 @@ function completing(typed: string, url: string): string | undefined {
   return form?.slice(text.length);
 }
 
-/** The inline completion: the first strong open tab or history page whose address starts with the typed text, and the rest of it. */
+/**
+ * The inline completion: the first strong open tab or history page whose address starts with the typed text, and the rest
+ * of it. None when that address is exactly the typed text: there is nothing to fill in.
+ */
 export function completionFor(typed: string, results: SearchResult[]): { resultId: string; rest: string } | undefined {
   if (typed === '') return undefined;
   for (const result of results) {
     if (result.url === undefined || !(result.switchTab || result.kind === 'history')) continue;
     const rest = completing(typed, result.url);
-    if (rest !== undefined) return { resultId: result.id, rest };
+    if (rest !== undefined) return rest === '' ? undefined : { resultId: result.id, rest };
   }
   return undefined;
 }

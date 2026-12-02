@@ -157,7 +157,7 @@ export function webResult(query: string): SearchResult {
 }
 
 /** For matching: folded, trimmed, one space between words. */
-const textOf = (query: string) => fold(query).trim().replace(/\s+/g, ' ');
+export const textOf = (query: string) => fold(query).trim().replace(/\s+/g, ' ');
 
 /** How well the query finds a title and address (`NO_MATCH` when it does not), the way search() ranks: less is better. */
 export function rankOf(query: string, item: { title: string; url: string }): number {

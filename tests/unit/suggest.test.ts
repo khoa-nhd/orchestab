@@ -114,6 +114,13 @@ describe('duplicates', () => {
     expect(titles(of(suggest(state, 'ge', remote, 50), 'pastSearch'))).toEqual(['gemini hack user']);
   });
 
+  it('the query is compared with its inner spaces collapsed', () => {
+    const state = baseState();
+    const remote: Remote = { google: ['ge x', 'ge  x', 'ge xy'], searches: ['GE   X'], pages: [] };
+    expect(titles(of(suggest(state, 'ge  x', remote, 50), 'suggestion'))).toEqual(['ge xy']);
+    expect(of(suggest(state, 'ge  x', remote, 50), 'pastSearch')).toEqual([]);
+  });
+
   it('a suggestion equal to the query is dropped', () => {
     const { state, remote } = world();
     expect(titles(of(suggest(state, 'ge', remote, 50), 'suggestion'))).not.toContain('ge');
@@ -128,6 +135,16 @@ describe('duplicates', () => {
 });
 
 describe('history', () => {
+  it('an Inactive tab does not hide its page from history', () => {
+    const state = baseState();
+    tab(state, 'old', 'Old', 'https://github.com/foo', { status: 'inactive' });
+    const remote: Remote = { google: [], searches: [], pages: [page('https://github.com/foo', 'Foo repo')] };
+    const results = suggest(state, 'github.com/f', remote, 50);
+    expect(of(results, 'history')).toMatchObject([{ id: 'history:github.com/foo', url: 'https://github.com/foo' }]);
+    expect(completionFor('github.com/f', results)).toEqual({ resultId: 'history:github.com/foo', rest: 'oo' });
+  });
+
+
   it('history keeps only allowed addresses', () => { // Review Focus 5
     const { state, remote } = world();
     remote.pages.push(page('file:///C:/settings.txt', 'settings'), page('javascript:alert(1)', 'settings'),
@@ -192,8 +209,15 @@ describe('addresses', () => {
   it('normalizeUrl drops scheme, "www.", trailing slash and hash; lower-cases the host', () => {
     expect(normalizeUrl('https://www.GitHub.com/')).toBe('github.com');
     expect(normalizeUrl('http://github.com')).toBe('github.com');
-    expect(normalizeUrl('https://Site.test/Path/?q=A#x')).toBe('site.test/Path/?q=A');
+    expect(normalizeUrl('https://Site.test/Path/?q=A#x')).toBe('site.test/Path?q=A');
     expect(normalizeUrl('https://site.test/a/#top')).toBe('site.test/a');
+  });
+
+  it('normalizeUrl drops the default port and survives what does not parse', () => {
+    expect(normalizeUrl('https://github.com:443/')).toBe(normalizeUrl('https://github.com'));
+    expect(normalizeUrl('http://site.test:8080/')).toBe('site.test:8080');
+    for (const odd of ['http://[bad', 'not a url', '', '%%%']) expect(() => normalizeUrl(odd)).not.toThrow();
+    expect(normalizeUrl('WWW.Site.test/x/')).toBe('site.test/x');
   });
 
   it('searchTermOf reads the query of a Google search', () => {
@@ -223,6 +247,13 @@ describe('completion', () => {
     expect(completionFor('gen', r)).toEqual({ resultId: 'history:genius.com/x', rest: 'ius.com/x' });
     expect(completionFor('www.gen', r)).toEqual({ resultId: 'history:genius.com/x', rest: 'ius.com/x' });
     expect(completionFor('', r)).toBeUndefined();
+  });
+
+  it('nothing to fill in when the text is the whole address', () => {
+    const r = results();
+    expect(completionFor('gemini.google.com/app/1', r)).toBeUndefined();
+    expect(completionFor('https://GEMINI.google.com/app/1', r)).toBeUndefined();
+    expect(completionFor('gemini.google.com/app/', r)).toEqual({ resultId: 'tab:gem', rest: '1' });
   });
 
   it('looks only at strong tabs and history pages', () => {
