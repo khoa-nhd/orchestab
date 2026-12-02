@@ -166,6 +166,16 @@ describe('settings', () => {
     }
   });
 
+  it('has a "Google suggestions" switch, on by default, that turns the suggestions off', async () => {
+    const { user, host, inDialog } = await openSettings();
+    const field = inDialog.getByRole('switch', { name: 'Google suggestions' }) as HTMLInputElement;
+    expect(field.checked).toBe(true);
+    expect(inDialog.getByText('Sends what you type to Google')).toBeTruthy();
+    await user.click(field);
+    expect(settingsSent(host.sent).at(-1)).toMatchObject({ patch: { googleSuggestions: false } });
+    expect(host.getState().settings.googleSuggestions).toBe(false);
+  });
+
   it('system theme follows prefers-color-scheme changes live', async () => {
     const state = baseState();
     state.settings.accent = '#1d1e6b'; // navy: fine on light, too dark on dark

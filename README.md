@@ -36,7 +36,8 @@ path. So **keep the same folder**:
 
 1. Delete the old files in the folder (keep the folder itself), then copy in the new ones from the zip. Files that stay from an
    older version can break the new one.
-2. Open `chrome://extensions` and press the **Reload** (circular arrow) button on the Orchestab card.
+2. Open `chrome://extensions` and press the **Reload** (circular arrow) button on the Orchestab card. Version 0.2.0
+   asks for one new permission, `history`, so Chrome may show a prompt when you reload.
 
 If you load the new version from a different folder, Chrome treats it as a different extension with empty data. In that
 case use the backup route below.
@@ -56,16 +57,20 @@ Chrome bookmarks come in the same way from Chrome's exported bookmarks HTML file
 - `storage` and `unlimitedStorage`: keep your data on this computer, including a wallpaper picture, without a size cap.
 - `alarms`: wake the background worker on a schedule to sleep idle tabs and move long-idle tabs to Inactive.
 - `scripting`: put a small script into pages that were already open when the extension was installed or reloaded.
+- `history`: read history to suggest pages and past searches as you type.
 - `favicon`: show each site's icon from Chrome's own cache, without asking any outside service.
 - Access to all sites (`<all_urls>`): only so a small script can tell whether a page holds unsaved text. It records a
   yes or no flag and nothing else; page text is never read, stored or sent.
 
-Orchestab itself makes no network requests: no analytics, no remote fonts, no third-party favicon service.
+With Google suggestions on (Settings > Chrome), what you type in the search field or the palette is sent to Google's
+suggestion service, and nothing else leaves your computer. Turn the setting off and nothing is sent. There is no
+analytics, no remote fonts and no third-party favicon service.
 
 ## Keyboard shortcuts
 
 - **Alt+Q**: open Orchestab. Change it at `chrome://extensions/shortcuts` if it clashes with other software.
 - **Ctrl+K**: command palette: open tabs, Inactive, Frequent, commands; otherwise a Google search or an address.
+- **/** (outside text fields): focus the search field on the start page.
 - **F** (outside text fields): open or close Frequent.
 - **Ctrl+T**: shows Orchestab. Clicking an open tab switches to it and closes the temporary tab; opening a link uses the
   temporary tab. Typing in the address bar works as usual. Turn this off in Settings ("Open Orchestab in new tabs").
@@ -119,6 +124,7 @@ before any listener can attach, holds no console output from the extension. It d
 
 Checked by hand in real Chrome: **not yet checked by a person.** Each line says what to do and what you should see.
 
+- [ ] Search field: type the start of a site you visited; it completes in blue; Backspace removes the completion; Enter opens it.
 - [ ] Alt+Q: press it from any page. Orchestab opens, or switches to the tab it is already in.
 - [ ] Toolbar icon: click it. Same result as Alt+Q.
 - [ ] Ctrl+T with typing: press Ctrl+T, then type a word in the address bar and press Enter. You get a search or page

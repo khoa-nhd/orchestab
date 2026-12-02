@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Orchestab",
   "description": "A calm start page for switching, arranging and parking tabs.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minimum_chrome_version": "140",
   "incognito": "not_allowed",
   "permissions": ["tabs", "tabGroups", "storage", "unlimitedStorage", "alarms", "scripting", "favicon", "history"],

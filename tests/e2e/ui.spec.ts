@@ -153,3 +153,15 @@ test('at 390 px the top bar fits and shows the whole workspace tab', async ({ br
   for (const name of ['Search', 'Frequent', 'Settings', 'New workspace']) await expect(app.getByRole('button', { name, exact: true })).toBeVisible();
   await expect(app.getByRole('heading', { name: 'Orchestab' })).toBeAttached(); // still named for screen readers
 });
+
+test('the start page field suggests a visited page from history', async ({ browser_: b, site }) => {
+  const title = 'orchestab-history-probe';
+  const app = await b.openApp();
+  await dispatch(app, { type: 'updateSettings', patch: { googleSuggestions: false } }); // no network in the test
+  const visit = await b.context.newPage();
+  await visit.goto(`${site}/${title}`);
+  await visit.close(); // the visit stays in Chrome's history
+  const field = app.getByRole('combobox', { name: 'Search Google or type a URL' });
+  await field.fill('orchestab-history');
+  await expect(app.getByRole('listbox', { name: 'Suggestions' }).getByRole('option').filter({ hasText: title }).first()).toBeVisible();
+});

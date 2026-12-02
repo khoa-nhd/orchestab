@@ -19,6 +19,10 @@ export function ChromeSection() {
         label="Open Orchestab in new tabs" checked={settings.overrideNewTab} onChange={(overrideNewTab) => set({ overrideNewTab })}
         help="Applies from the next new tab. Off, new tabs show Chrome's own page."
       />
+      <Switch
+        label="Google suggestions" checked={settings.googleSuggestions} onChange={(googleSuggestions) => set({ googleSuggestions })}
+        help="Sends what you type to Google"
+      />
     </>
   );
 }
