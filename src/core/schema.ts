@@ -88,7 +88,22 @@ export const settingsSchema = z.object({
   ]),
   columns: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]),
   clock: z.enum(['off', '12h', '24h']),
+  googleSuggestions: z.boolean(), wallpaperDim: z.number().int().min(0).max(90), panelOpacity: z.number().int().min(40).max(100),
 });
+/** What the settings added since 0.1.0 are for data saved before them. */
+export const SETTING_DEFAULTS = { googleSuggestions: true, wallpaperDim: 45, panelOpacity: 85 } as const;
+
+/** Gives a raw stored state `{ settings }`, or a raw backup `{ state: { settings } }`, each setting it lacks. Keys that are there stay as they are. */
+export function fillSettings(raw: unknown): void {
+  if (typeof raw !== 'object' || raw === null) return;
+  const r = raw as { settings?: unknown; state?: unknown };
+  const holder = typeof r.state === 'object' && r.state !== null ? r.state as { settings?: unknown } : r;
+  const settings = holder.settings;
+  if (typeof settings !== 'object' || settings === null || Array.isArray(settings)) return;
+  const s = settings as Record<string, unknown>;
+  for (const [key, value] of Object.entries(SETTING_DEFAULTS)) if (!(key in s)) s[key] = value;
+}
+
 export const undoEntrySchema = z.object({
   id, at: z.number(), label: z.string(), kind: z.enum(['tabs', 'group', 'workspace']),
   tabs: z.array(z.object({ tab: tabSchema, index: z.number() })),
@@ -244,6 +259,7 @@ function sanitize(s: AppState): AppState {
 export function parseBackup(json: string): ParseResult {
   try {
     const raw: unknown = JSON.parse(json);
+    fillSettings(raw);
     const notes = fitDelays(raw);
     const parsed = backupSchema.safeParse(raw);
     if (!parsed.success) return { ok: false, error: 'This is not an Orchestab backup file.' };

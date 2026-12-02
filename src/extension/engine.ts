@@ -4,7 +4,7 @@ import { isLive } from '../core/commands/lifecycle';
 import { createInitialState } from '../core/defaults';
 import { emptyMemory, mergeGroups, recordCreated, type SyncMemory, type SyncOp } from '../core/groupSync';
 import { beginSession, ingest, isHiddenUrl, type IngestInfo, type Snapshot } from '../core/ingest';
-import { parseBackup } from '../core/schema';
+import { fillSettings, parseBackup } from '../core/schema';
 import type { Answer, AppState, Command, Ctx, Effect, GroupColor, Id, Tab } from '../core/types';
 import type { ChromeApi, ChromeTab, StorageApi } from './chromeApi';
 import { toSnapshot } from './snapshot';
@@ -261,6 +261,7 @@ export class Engine {
     const { state: stored } = await this.storage.local.get('state');
     let state: AppState | undefined;
     if (stored !== undefined) {
+      fillSettings(stored); // a state saved by 0.1.0 lacks the newer settings
       if (parseBackup(JSON.stringify({ app: 'orchestab', state: stored })).ok) {
         state = stored as AppState;
       } else {

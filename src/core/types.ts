@@ -30,6 +30,7 @@ export interface Settings {
   neverSleepDomains: string[]; syncChromeGroups: boolean; pinAppTab: boolean; overrideNewTab: boolean;
   theme: 'system' | 'light' | 'dark'; accent: string; wallpaper: { kind: 'none' } | { kind: 'color'; color: string } | { kind: 'image' };
   columns: 2 | 3 | 4 | 5 | 6; clock: 'off' | '12h' | '24h';
+  googleSuggestions: boolean; wallpaperDim: number; panelOpacity: number; // dim: 0-90 %, opacity: 40-100 %
 }
 export interface UndoEntry {
   id: Id; at: number; label: string; kind: 'tabs' | 'group' | 'workspace';

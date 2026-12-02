@@ -1,4 +1,4 @@
-import { appStateSchema } from '../core/schema';
+import { appStateSchema, fillSettings } from '../core/schema';
 import type { Answer, AppState, Command } from '../core/types';
 import type { Host } from './Host';
 
@@ -17,6 +17,7 @@ export class ExtensionHost implements Host {
     const firstState = new Promise<void>((resolve) => {
       chrome.storage.local.onChanged.addListener(({ state }) => {
         if (!state?.newValue) return;
+        fillSettings(state.newValue);
         this.state = state.newValue as AppState;
         resolve();
         for (const listener of [...this.listeners]) listener();
@@ -28,6 +29,7 @@ export class ExtensionHost implements Host {
   private async start(firstState: Promise<void>): Promise<void> {
     const [{ state }, currentWindow] = await Promise.all([chrome.storage.local.get('state'), chrome.windows.getCurrent()]);
     this.currentWindowId = currentWindow.id;
+    fillSettings(state);
     // Missing or unreadable, the engine is about to write it.
     if (!this.state && appStateSchema.safeParse(state).success) this.state = state as AppState;
     if (!this.state) await firstState;

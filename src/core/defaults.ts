@@ -1,4 +1,5 @@
 import type { AppState, Ctx, View } from './types';
+import { SETTING_DEFAULTS } from './schema';
 
 export const DEFAULT_VIEW: View = { layout: 'list', size: 'M' };
 
@@ -33,6 +34,7 @@ export function createInitialState(ctx: Ctx): AppState {
       sleepEnabled: true, sleepAfterMinutes: 30, inactiveEnabled: true, inactiveAfterDays: 7,
       neverSleepDomains: [], syncChromeGroups: true, pinAppTab: true, overrideNewTab: true,
       theme: 'system', accent: '#7c8cff', wallpaper: { kind: 'none' }, columns, clock: '24h',
+      ...SETTING_DEFAULTS,
     },
   };
 }

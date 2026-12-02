@@ -167,6 +167,18 @@ describe('stored state', () => {
     expect(Object.keys(w.storage.local.data).filter((k) => k.startsWith('state.corrupt.'))).toHaveLength(1); // one copy only
   });
 
+  it('loads a stored 0.1.0 state without the new settings, keeps it (not "could not be read"), and fills the defaults', async () => {
+    const old = initial() as any;
+    for (const k of ['googleSuggestions', 'wallpaperDim', 'panelOpacity']) delete old.settings[k];
+    const w = world(() => {}, null);
+    w.storage.local.data.state = old;
+    await w.engine.reconcile();
+    expect(Object.keys(w.storage.local.data).filter((k) => k.startsWith('state.corrupt.'))).toHaveLength(0);
+    expect(w.notices()).toHaveLength(0);
+    await w.dispatch({ type: 'updateSettings', patch: { clock: '12h' } }); // the first save of what the engine kept
+    expect(w.state().settings).toMatchObject({ googleSuggestions: true, wallpaperDim: 45, panelOpacity: 85 });
+  });
+
   it('never overwrites corrupt state without that copy', async () => {
     const w = world(() => {}, null);
     w.storage.local.data.state = 'garbage';

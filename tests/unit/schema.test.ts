@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState } from '../../src/core/defaults';
-import { isAllowedUrl, parseBackup, serializeBackup, settingsSchema } from '../../src/core/schema';
+import { updateSettings } from '../../src/core/commands/settings';
+import { fillSettings, isAllowedUrl, parseBackup, serializeBackup, settingsSchema } from '../../src/core/schema';
 import type { AppState, Tab, Widget } from '../../src/core/types';
 
 let n = 0;
@@ -292,5 +293,33 @@ describe('membership consistency', () => {
     expect(parsed.ok && parsed.backup.state.tabs['t1']!.origin).toEqual(origin);
     Object.assign(s.tabs['t1']!, { origin: { ...origin, view: { layout: 'huge', size: 'L' } } });
     expect(parse(s).ok).toBe(false);
+  });
+});
+
+describe('the dimming, opacity and suggestion settings', () => {
+  const gone = ['googleSuggestions', 'wallpaperDim', 'panelOpacity'] as const;
+
+  it('a 0.1.0 backup without the new settings imports with their defaults', () => {
+    const old = JSON.parse(serializeBackup(stateWith([])));
+    for (const k of gone) delete old.state.settings[k];
+    const parsed = parseBackup(JSON.stringify(old));
+    expect(parsed.ok && parsed.backup.state.settings).toMatchObject({ googleSuggestions: true, wallpaperDim: 45, panelOpacity: 85 });
+  });
+
+  it('out-of-range dim and opacity are refused by updateSettings', () => {
+    const s = stateWith([]);
+    expect(updateSettings(s, { type: 'updateSettings', patch: { wallpaperDim: 95 } })).toBe(false);
+    expect(updateSettings(s, { type: 'updateSettings', patch: { panelOpacity: 39 } })).toBe(false);
+    expect(updateSettings(s, { type: 'updateSettings', patch: { panelOpacity: 60 } })).toBe(true);
+  });
+
+  it('fillSettings adds only the missing keys, to a state or to a backup, and ignores non-objects', () => {
+    const state = { settings: { wallpaperDim: 10 } as Record<string, unknown> };
+    fillSettings(state);
+    expect(state.settings).toEqual({ googleSuggestions: true, wallpaperDim: 10, panelOpacity: 85 });
+    const backup = { state: { settings: {} as Record<string, unknown> } };
+    fillSettings(backup);
+    expect(backup.state.settings).toEqual({ googleSuggestions: true, wallpaperDim: 45, panelOpacity: 85 });
+    for (const junk of [null, undefined, 'x', 3, [], { settings: 'x' }, { state: null }]) expect(() => fillSettings(junk)).not.toThrow();
   });
 });
