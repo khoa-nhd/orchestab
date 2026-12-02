@@ -63,6 +63,16 @@ function isWebUrl(url: string): boolean {
   }
 }
 
+/** Tiles that were to open and did not stay sleeping, without a window. */
+function asGhosts(state: AppState, ids: Id[]): AppState {
+  const tabs = { ...state.tabs };
+  for (const id of ids) {
+    const t = tabs[id];
+    if (t?.status === 'open') tabs[id] = { ...t, status: 'ghost' };
+  }
+  return { ...state, tabs };
+}
+
 /** A saved state, when it is one Orchestab can use as it is. */
 function readState(json: string | null): AppState | undefined {
   if (json === null) return undefined;
@@ -168,17 +178,25 @@ export class WebHost implements Host {
   private run(command: Command): Answer {
     if (command.type === 'replaceState') return this.replace(command.state);
     const before = this.state;
-    const { state, effects } = apply(before, command, this.ctx());
+    const { state: next, effects } = apply(before, command, this.ctx());
     const notices: string[] = [];
+    const unopened = this.perform(effects, notices);
+    let state = next;
+    let refused = false;
+    if (unopened.length > 0 && (command.type === 'openUrl' || command.type === 'openTab')) {
+      state = before; // no tile for an address that did not open, and a tile that did not open stays as it was
+      refused = true;
+    } else if (unopened.length > 0) {
+      state = asGhosts(next, unopened);
+    }
     let stored = true;
     if (state !== before) {
       this.state = state;
       stored = this.save(notices);
+      this.emit();
     }
-    this.perform(effects, notices);
-    if (state !== before) this.emit();
     const answer: Answer = { notices: [...new Set(notices)] };
-    return wasTakenIn(before, state, command) && stored ? answer : { ...answer, refused: true };
+    return !refused && wasTakenIn(before, state, command) && stored ? answer : { ...answer, refused: true };
   }
 
   /** An import: checked as a backup is, and the state it replaces kept for an undo. */
@@ -203,29 +221,32 @@ export class WebHost implements Host {
 
   // Effects
 
-  private perform(effects: Effect[], notices: string[]): void {
+  /** Gives the tiles whose window could not be shown. */
+  private perform(effects: Effect[], notices: string[]): Id[] {
+    const unopened: Id[] = [];
     for (const e of effects) {
       switch (e.type) {
         case 'notice': notices.push(e.message); break;
-        case 'activate': this.show(e.tab.id, e.tab.url, notices); break;
-        case 'create': this.show(e.tabId, e.url, notices); break;
+        case 'activate': if (!this.show(e.tab.id, e.tab.url, notices)) unopened.push(e.tab.id); break;
+        case 'create': if (!this.show(e.tabId, e.url, notices)) unopened.push(e.tabId); break;
         case 'close': for (const t of e.tabs) this.close(t.id); break;
         // No real tabs to navigate, to close by Chrome id or to put to sleep.
         case 'navigate': case 'closeChromeTab': case 'discard': break;
       }
     }
+    return unopened;
   }
 
   /** Brings the tile's window to the front: found by its name, else opened and sent to the site. */
-  private show(tabId: Id, url: string, notices: string[]): void {
+  private show(tabId: Id, url: string, notices: string[]): boolean {
     if (!isWebUrl(url)) {
       notices.push(NOT_FROM_WEB);
-      return;
+      return false;
     }
     const w = this.env.open(windowName(tabId));
     if (!w) {
       notices.push(POPUP_BLOCKED);
-      return;
+      return false;
     }
     this.windows.set(tabId, w);
     let href: string;
@@ -233,14 +254,15 @@ export class WebHost implements Host {
       href = w.location.href;
     } catch {
       w.focus(); // another origin's page: the site is there already
-      return;
+      return true;
     }
     if (href !== 'about:blank') {
       w.focus();
-      return;
+      return true;
     }
     // The opener stays: with it cut, Chrome no longer finds the window by its name and every click opened another.
     w.location.href = url;
+    return true;
   }
 
   /** Best effort: only a window this page holds. Asking for one by name would open a blank one where there is none. */

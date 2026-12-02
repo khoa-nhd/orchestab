@@ -177,6 +177,48 @@ describe('WebHost', () => {
     expect(answer.notices).toEqual([POPUP_BLOCKED]);
   });
 
+  it('adds no tile for an address it could not open, however often it is asked', async () => {
+    const b = new FakeBrowser();
+    const host = b.page();
+    const before = b.storage.getItem(STATE_KEY);
+    b.popupsBlocked = true;
+    for (let i = 0; i < 3; i++) {
+      expect(await host.dispatch({ type: 'openUrl', url: SITE })).toEqual({ notices: [POPUP_BLOCKED], refused: true });
+    }
+    expect(await host.dispatch({ type: 'openUrl', url: 'chrome://settings/' })).toEqual({ notices: [NOT_FROM_WEB], refused: true });
+    expect(host.getState().tabs).toEqual({});
+    expect(b.storage.getItem(STATE_KEY)).toBe(before);
+    b.popupsBlocked = false;
+    await host.dispatch({ type: 'openUrl', url: SITE });
+    expect(Object.values(host.getState().tabs).map((t) => [t.url, t.status])).toEqual([[SITE, 'open']]);
+  });
+
+  it('a sleeping tile it could not open stays sleeping, and an Inactive entry stays in Inactive', async () => {
+    const b = new FakeBrowser();
+    const state = createInitialState({ now: 0, newId: () => crypto.randomUUID() });
+    const ws = state.workspaces[state.activeWorkspaceId]!;
+    const tab = (id: string, status: 'ghost' | 'inactive') => ({
+      id, groupId: ws.ungroupedId, url: `https://${id}.example.com/`, title: id, status, active: false, pinned: false, audible: false,
+      dirty: false, neverSleep: false, lastActiveAt: 7,
+    });
+    state.tabs.g = tab('g', 'ghost');
+    state.groups[ws.ungroupedId]!.tabIds.push('g');
+    state.tabs.z = { ...tab('z', 'inactive'), origin: { groupId: ws.ungroupedId, title: 'Ungrouped', color: 'grey', kind: 'ungrouped', index: 0 } };
+    ws.inactiveTabIds.push('z');
+    b.storage.setItem(STATE_KEY, JSON.stringify(state));
+    const host = b.page();
+    b.popupsBlocked = true;
+    for (const id of ['g', 'z']) {
+      expect(await host.dispatch({ type: 'openTab', tabId: id })).toEqual({ notices: [POPUP_BLOCKED], refused: true });
+    }
+    expect(host.getState()).toEqual(state);
+    expect(stored(b)).toEqual(state);
+    // Restored and opened: back on the board, still sleeping.
+    await host.dispatch({ type: 'restoreInactive', tabIds: ['z'], open: true });
+    expect(host.getState().tabs.z!.status).toBe('ghost');
+    expect(stored(b).tabs.z!.status).toBe('ghost');
+  });
+
   it('closes a window it opened, and only asks for windows it holds', async () => {
     const b = new FakeBrowser();
     const host = b.page();
