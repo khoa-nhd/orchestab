@@ -185,7 +185,7 @@ function stash(s: AppState, ids: Id[], effects: Effect[]): boolean {
       leaveGroup(s, t);
       detach(t);
       t.status = 'inactive';
-      t.origin = { groupId, title: g.title, color: g.color, kind: g.kind, index };
+      t.origin = { groupId, title: g.title, color: g.color, kind: g.kind, index, neverSleep: g.neverSleep, view: { ...g.view } };
       t.groupId = ws.ungroupedId; // the origin's group may disappear, Ungrouped does not
     }
     ws.inactiveTabIds.unshift(...leaving.map((e) => e.tab.id));
@@ -221,7 +221,7 @@ function originGroup(s: AppState, t: Tab, ws: Workspace): Group {
   if (!origin || origin.kind === 'ungrouped') return s.groups[ws.ungroupedId]!;
   const g: Group = {
     id: origin.groupId, workspaceId: ws.id, kind: 'normal', title: origin.title, color: origin.color,
-    tabIds: [], collapsed: false, view: { ...DEFAULT_VIEW }, neverSleep: false,
+    tabIds: [], collapsed: false, view: { ...origin.view ?? DEFAULT_VIEW }, neverSleep: origin.neverSleep ?? false,
   };
   s.groups[g.id] = g;
   addPanel(ws, 'tabs', { kind: 'group', id: g.id });

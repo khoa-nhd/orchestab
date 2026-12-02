@@ -282,4 +282,15 @@ describe('membership consistency', () => {
     Object.assign(s.tabs['t1']!, { status: 'inactive', origin: { groupId: 'gone', title: 'G', color: 'blue', kind: 'normal', index: 0 } });
     expect(parse(s).ok).toBe(true);
   });
+  it('accepts an origin with Never sleep and a view, and refuses one with a bad view', () => {
+    const s = stateWith([liveTab('t1', '', 'https://a.example/')]);
+    ung(s).tabIds = [];
+    ws(s).inactiveTabIds.push('t1');
+    const origin = { groupId: 'gone', title: 'G', color: 'blue', kind: 'normal', index: 0, neverSleep: true, view: { layout: 'grid', size: 'L' } };
+    Object.assign(s.tabs['t1']!, { status: 'inactive', origin });
+    const parsed = parse(s);
+    expect(parsed.ok && parsed.backup.state.tabs['t1']!.origin).toEqual(origin);
+    Object.assign(s.tabs['t1']!, { origin: { ...origin, view: { layout: 'huge', size: 'L' } } });
+    expect(parse(s).ok).toBe(false);
+  });
 });

@@ -473,9 +473,13 @@ describe('stash', () => {
     expect(r.effects).toEqual([{ type: 'close', tabs: [s.tabs.b, s.tabs.f] }]);
     expect(r.state.undo).toEqual([]);
     expect(r.state.groups.g1!.tabIds).toEqual(['a', 'c']);
-    expect(r.state.tabs.b!.origin).toEqual({ groupId: 'g1', title: 'Group g1', color: 'blue', kind: 'normal', index: 1 });
+    expect(r.state.tabs.b!.origin).toEqual({
+      groupId: 'g1', title: 'Group g1', color: 'blue', kind: 'normal', index: 1, neverSleep: false, view: DEFAULT_VIEW,
+    });
     expect(r.state.tabs.x!.origin!.index).toBe(3);
-    expect(r.state.tabs.f!.origin).toEqual({ groupId: 'u2', title: 'Ungrouped', color: 'grey', kind: 'ungrouped', index: 0 });
+    expect(r.state.tabs.f!.origin).toEqual({
+      groupId: 'u2', title: 'Ungrouped', color: 'grey', kind: 'ungrouped', index: 0, neverSleep: false, view: DEFAULT_VIEW,
+    });
     for (const id of ['x', 'b', 'f']) {
       expect(r.state.tabs[id]!.status).toBe('inactive');
       expectDetached(r.state.tabs[id]!);
@@ -521,6 +525,21 @@ describe('stash', () => {
     });
     expect(r.state.workspaces.w1!.boards.tabs.flat().filter((p) => p.id === 'g1')).toHaveLength(1);
     expect(r.state.workspaces.w1!.inactiveTabIds).toEqual(['z']);
+  });
+
+  it('a group rebuilt from Inactive keeps its Never sleep and its view', () => {
+    const view = { layout: 'grid', size: 'L' } as const;
+    const s = chain(base(), { type: 'updateGroup', id: 'g1', patch: { neverSleep: true, view } });
+    const st = run(s, { type: 'stashGroup', id: 'g1' });
+    expect(st.state.tabs.a!.origin).toMatchObject({ neverSleep: true, view });
+    const r = run(st.state, { type: 'restoreInactive', tabIds: ['a', 'b'], open: false });
+    expect(r.state.groups.g1).toMatchObject({ neverSleep: true, view, tabIds: ['a', 'b'] });
+    expect(r.state.groups.g1!.view).not.toBe(r.state.tabs.b!.origin?.view); // a copy, not shared
+  });
+
+  it('a group rebuilt from an entry made before origins kept them gets the defaults', () => {
+    const r = run(chain(base(), { type: 'deleteGroup', id: 'g1', mode: 'dissolve' }), { type: 'restoreInactive', tabIds: ['z'], open: false });
+    expect(r.state.groups.g1).toMatchObject({ neverSleep: false, view: DEFAULT_VIEW, tabIds: ['z'] });
   });
 
   it('stashGroup refuses Ungrouped, an empty group and an unknown one', () => {

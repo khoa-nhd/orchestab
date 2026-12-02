@@ -19,6 +19,7 @@ export const viewSchema = z.object({
 });
 const originSchema = z.object({
   groupId: id, title: z.string(), color: groupColorSchema, kind: z.enum(['normal', 'ungrouped']), index: z.number(),
+  neverSleep: z.boolean().optional(), view: viewSchema.optional(),
 });
 export const tabSchema = z.object({
   id, groupId: id, url: z.string(), title: z.string(),

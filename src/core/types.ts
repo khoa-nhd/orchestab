@@ -1,7 +1,10 @@
 export type Id = string;
 export type GroupColor = 'grey' | 'blue' | 'red' | 'yellow' | 'green' | 'pink' | 'purple' | 'cyan' | 'orange';
 export type TabStatus = 'open' | 'asleep' | 'ghost' | 'inactive'; // asleep = real discarded tab; ghost = no real tab
-export interface Origin { groupId: Id; title: string; color: GroupColor; kind: Group['kind']; index: number }
+export interface Origin {
+  groupId: Id; title: string; color: GroupColor; kind: Group['kind']; index: number;
+  neverSleep?: boolean; view?: View; // of the group; missing in entries made before they were kept
+}
 export interface Tab {
   id: Id; groupId: Id; url: string; title: string; status: TabStatus;
   chromeTabId?: number; windowId?: number; active: boolean; pinned: boolean; audible: boolean;
