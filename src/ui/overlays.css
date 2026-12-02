@@ -28,7 +28,7 @@
   outline: none;
 }
 .menu-item:focus, .menu-item[aria-expanded='true'] { background: var(--hover); }
-.menu-item:focus-visible { box-shadow: inset 0 0 0 1px var(--accent); }
+.menu-item:focus-visible { box-shadow: inset 0 0 0 1px var(--accent-ring); }
 .menu-item[data-danger] { color: var(--danger); }
 .menu-item[aria-disabled] { color: var(--muted); }
 .menu-item[aria-disabled] .menu-icon { opacity: .5; }

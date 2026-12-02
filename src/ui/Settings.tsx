@@ -7,14 +7,9 @@ import { Backup } from './settings/Backup';
 import { ChromeSection, hasChromeSettings } from './settings/ChromeSection';
 import { TabsMemory } from './settings/TabsMemory';
 import { useHost } from './useHost';
-import { useUi } from './useUi';
+import './settings.css';
 
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled, [hidden]), select:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
-
-export function Settings() {
-  const ui = useUi();
-  return ui.settingsOpen ? <SettingsPanel onClose={() => ui.setSettingsOpen(false)} /> : null;
-}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
@@ -26,8 +21,11 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** A panel at the right edge. Like a dialog, it keeps the focus until it is closed, and then gives it back. */
-function SettingsPanel({ onClose }: { onClose: () => void }) {
+/**
+ * A panel at the right edge. Like a dialog, it keeps the focus until it is closed, and then gives it back.
+ * Loaded when first opened: it is not needed for the board.
+ */
+export default function SettingsPanel({ onClose }: { onClose: () => void }) {
   const { capabilities } = useHost();
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();

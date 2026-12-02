@@ -53,6 +53,8 @@ describe('wallpaper', () => {
       expect(contrast(token('text')[i], page)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(token('text')[i], panel)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(token('muted')[i], panel)).toBeGreaterThanOrEqual(4.5);
+      const bar = over(token('bg')[i], Number(opacity) / 100, page); // the top bar and the Inactive bar
+      expect(contrast(token('muted')[i], bar)).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

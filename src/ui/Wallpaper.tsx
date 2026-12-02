@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import type { Settings } from '../core/types';
 import { wallpaperStore } from '../host/wallpaperStore';
 import { isHexColor } from './contrast';
+import './wallpaper.css';
 
 /** The address of the stored picture while it is shown, following changes made on any page. */
 function usePicture(wanted: boolean): string | undefined {

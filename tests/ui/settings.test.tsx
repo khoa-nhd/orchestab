@@ -48,7 +48,7 @@ beforeEach(() => {
 async function openSettings(state: AppState = baseState(), setUp?: Parameters<typeof renderApp>[1]) {
   const app = renderApp(state, setUp);
   await app.user.click(screen.getByRole('button', { name: 'Settings' }));
-  const dialog = screen.getByRole('dialog', { name: 'Settings' });
+  const dialog = await screen.findByRole('dialog', { name: 'Settings' });
   return { ...app, dialog, inDialog: within(dialog) };
 }
 

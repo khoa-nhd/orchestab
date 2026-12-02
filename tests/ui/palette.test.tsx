@@ -196,7 +196,7 @@ describe('what it does', () => {
     };
     await run('Settings');
     expect(screen.getByRole('button', { name: 'Settings' }).getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeTruthy();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull();
     const frequent = () => screen.getByRole('button', { name: 'Frequent' }).getAttribute('aria-expanded');

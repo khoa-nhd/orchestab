@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo } from 'react';
 import type { Host } from '../host/Host';
 import { Board } from './Board';
 import { MenuProvider } from './ContextMenu';
@@ -16,16 +16,16 @@ import './dnd/dnd.css';
 import './widgets.css';
 import './drawer.css';
 import { Palette } from './Palette';
-import { Settings } from './Settings';
-import './settings.css';
 import { ToastProvider, useToast } from './Toasts';
 import { TopBar } from './TopBar';
 import { Undo } from './Undo';
 import { HostContext, useAppState, useHost } from './useHost';
 import { useTheme } from './useTheme';
-import { UiProvider } from './useUi';
+import { UiProvider, useUi } from './useUi';
 import { DraftProvider } from './widgets/Drafts';
 import { Wallpaper } from './Wallpaper';
+
+const SettingsPanel = lazy(() => import('./Settings'));
 
 export function App({ host }: { host: Host }) {
   const shown = useMemo(() => optimistic(host), [host]);
@@ -68,4 +68,10 @@ function Shell() {
       <Undo />
     </>
   );
+}
+
+function Settings() {
+  const ui = useUi();
+  if (!ui.settingsOpen) return null;
+  return <Suspense fallback={null}><SettingsPanel onClose={() => ui.setSettingsOpen(false)} /></Suspense>;
 }

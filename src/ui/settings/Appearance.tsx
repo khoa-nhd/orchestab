@@ -1,4 +1,4 @@
-import { ImageUp } from 'lucide-react';
+import { ImageUp, Pipette } from 'lucide-react';
 import { useRef, useState, type CSSProperties } from 'react';
 import type { Settings } from '../../core/types';
 import { wallpaperStore } from '../../host/wallpaperStore';
@@ -41,6 +41,7 @@ export function Appearance() {
               type="color" aria-label="Custom accent" value={isHexColor(settings.accent) ? settings.accent : DEFAULT_ACCENT}
               onChange={(e) => set({ accent: e.target.value.toLowerCase() })}
             />
+            <Pipette size={12} aria-hidden="true" />
           </label>
         </span>
       </fieldset>
