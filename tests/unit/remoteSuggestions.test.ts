@@ -18,6 +18,8 @@ describe('fetchRemote', () => {
     expect(url.origin + url.pathname).toBe('https://suggestqueries.google.com/complete/search');
     expect(url.search).toContain('q=a%26b');
     expect(url.searchParams.get('client')).toBe('chrome');
+    expect(url.searchParams.get('ie')).toBe('UTF-8'); // Vietnamese and other non-ASCII text both ways
+    expect(url.searchParams.get('oe')).toBe('UTF-8');
     await fetchRemote('  ', { google: true, signal: signal() }, d);
     expect(d.fetch).toHaveBeenCalledTimes(1);
   });

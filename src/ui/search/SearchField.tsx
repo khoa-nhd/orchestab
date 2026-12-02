@@ -30,7 +30,7 @@ function Field({ focus, clear }: { focus: boolean; clear: (focus: boolean) => vo
     clear(false);
     runResult(result);
   };
-  const { query, results, inputProps, optionProps, listId } = useSearchBox({
+  const { query, results, inputProps, optionProps, listId, dropCompletion } = useSearchBox({
     limit: LIMIT, onRun: run, onEscape: () => (open ? setDismissed(true) : query !== '' && clear(true)),
   });
   const input = inputProps.ref;
@@ -82,7 +82,8 @@ function Field({ focus, clear }: { focus: boolean; clear: (focus: boolean) => vo
           aria-expanded={open} aria-controls={open ? listId : undefined}
           aria-activedescendant={open ? inputProps['aria-activedescendant'] : undefined}
           onChange={onChange} onKeyDown={onKeyDown}
-          onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => { setFocused(false); dropCompletion(); }} // as in Chrome: what was typed stays, the completion goes
         />
       </div>
       {open && (

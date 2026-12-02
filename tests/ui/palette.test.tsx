@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Remote } from '../../src/core/suggest';
 import type { AppState } from '../../src/core/types';
@@ -258,8 +258,17 @@ describe('what it does', () => {
 const GEMINI = 'https://gemini.google.com/app/1';
 const page = (url: string, title: string) => ({ url, title, visitCount: 1, lastVisitTime: 1 });
 const remote = (r: Partial<Remote>): Remote => ({ pages: [], searches: [], google: [], ...r });
-/** An edit of the field as the browser reports it. */
-const edit = (value: string, inputType = 'insertText') => fireEvent.input(input(), { target: { value }, inputType });
+let clock = 0;
+/**
+ * An edit of the field as the browser reports it, at `at` ms (the event's timeStamp). Without `at`, a second after the
+ * last edit: well apart, as keys pressed by hand.
+ */
+const edit = (value: string, inputType = 'insertText', at = (clock += 1000)) => {
+  clock = Math.max(clock, at);
+  const event = createEvent.input(input(), { target: { value }, inputType });
+  Object.defineProperty(event, 'timeStamp', { value: at });
+  fireEvent(input(), event);
+};
 /** Typing pauses long enough for the host to be asked, and its answer is taken in. */
 const pause = () => act(async () => { await vi.advanceTimersByTimeAsync(100); });
 const selection = () => [input().selectionStart, input().selectionEnd];
@@ -452,34 +461,32 @@ describe('history, Google and inline completion', () => {
     addTab(s, 'g1', 'hn', { title: 'Huong', url: 'https://huong.vn/' });
     renderApp(s);
     ctrlK();
-    edit('vie');
+    edit('vie', 'insertText', 5_000);
     expect(input().value).toBe('vietnam.vn/');
-    edit('vie', 'deleteContentBackward'); // the input method's Backspace: it took the completion
-    edit('vieê'); // and its letter, at once
+    edit('vie', 'deleteContentBackward', 6_000); // the input method's Backspace: it took the completion
+    edit('vieê', 'insertText', 6_045); // and its letter, right after
     expect(input().value).toBe('viê');
     expect(selection()).toEqual([3, 3]);
     key('Escape');
 
     ctrlK();
-    edit('huo');
+    edit('huo', 'insertText', 7_000);
     expect(input().value).toBe('huong.vn/');
-    edit('huo', 'deleteContentBackward');
-    edit('hu', 'deleteContentBackward');
-    edit('huươ');
+    edit('huo', 'deleteContentBackward', 8_000);
+    edit('hu', 'deleteContentBackward', 8_020);
+    edit('huươ', 'insertText', 8_040);
     expect(input().value).toBe('hươ');
   });
 
-  it('a Backspace by hand takes only the completion, and the letter typed later is added', async () => {
-    vi.useFakeTimers();
+  it('a Backspace by hand takes only the completion, and the letter typed later is added', () => {
     const s = filled();
     addTab(s, 'g1', 'vn', { title: 'Vietnam', url: 'https://vietnam.vn/' });
     renderApp(s);
     ctrlK();
-    edit('vie');
-    edit('vie', 'deleteContentBackward');
+    edit('vie', 'insertText', 10_000);
+    edit('vie', 'deleteContentBackward', 11_000);
     expect(input().value).toBe('vie');
-    await act(async () => { await vi.advanceTimersByTimeAsync(150); });
-    edit('vieê');
+    edit('vieê', 'insertText', 11_060); // more than 50 ms later: a key of its own
     expect(input().value).toBe('vieê');
   });
 
@@ -497,10 +504,45 @@ describe('history, Google and inline completion', () => {
     expect(options()).toEqual(['Search Google for “ge”', 'gemini', 'george', 'gemstones', 'get well', 'Gem shop', 'Get started']);
     edit('gem');
     expect(options()).toEqual(['Search Google for “gem”', 'gemini', 'gemstones', 'Gem shop']);
-    expect(input().value).toBe('gem'); // no completion from an answer for other text
+    expect(input().value).toBe('gem'); // example.org/gem does not start with "gem": nothing to complete
     await pause();
     await answer('gem', { google: ['gem tv'] });
     expect(options()).toEqual(['Search Google for “gem”', 'gem tv']);
+  });
+
+  it('"g" completes github.com from history; typing "i" keeps the completion before a new answer; Enter opens github', async () => {
+    vi.useFakeTimers();
+    const { host } = renderApp(filled());
+    const { answer } = deferred(host);
+    ctrlK();
+    edit('g');
+    await pause();
+    await answer('g', { pages: [page('https://github.com/', 'GitHub')] });
+    expect(input().value).toBe('github.com/');
+    expect(selection()).toEqual([1, 11]);
+    edit('gi'); // the letter replaced the selection, and matches
+    expect(input().value).toBe('github.com/');
+    expect(selection()).toEqual([2, 11]);
+    expect(active()).toEqual(['GitHub']);
+    key('Enter');
+    expect(host.sent).toEqual([{ type: 'openUrl', url: 'https://github.com/' }]);
+  });
+
+  it('a Google suggestion or a past search is searched for on Google, even when it looks like an address', async () => {
+    vi.useFakeTimers();
+    const { host } = renderApp(filled(), (h) => h.suggest.mockResolvedValue(remote({ google: ['node.js'], searches: ['nodejs.org'] })));
+    const runRow = async (title: string) => {
+      ctrlK();
+      type('node');
+      await pause();
+      fireEvent.click(option(title));
+    };
+    await runRow('node.js');
+    await runRow('nodejs.org');
+    expect(host.sent).toEqual([
+      { type: 'openUrl', url: 'https://www.google.com/search?q=node.js' },
+      { type: 'openUrl', url: 'https://www.google.com/search?q=nodejs.org' },
+    ]);
   });
 
   it('rows moving under a still pointer do not move the mark', () => {

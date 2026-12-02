@@ -1,23 +1,19 @@
 import { useCallback } from 'react';
 import { allCollapsed } from '../../core/commands/board';
-import { resolveInput, type SearchResult } from '../../core/search';
+import type { SearchResult } from '../../core/search';
 import { useDispatch, useHost, useStashWorkspace } from '../useHost';
 import { useUi } from '../useUi';
 
 /**
- * Does what a result stands for: its command, or what the page itself does. A Google suggestion or a past search opens
- * as typed text would: an address opens, other text is searched for.
+ * Does what a result stands for: its command, or what the page itself does. A Google suggestion or a past search is
+ * searched for on Google by its command, even when it looks like an address ("node.js").
  */
 export function useRunResult(): (result: SearchResult) => void {
   const host = useHost();
   const dispatch = useDispatch();
   const stashWorkspace = useStashWorkspace();
   const ui = useUi();
-  return useCallback(({ kind, title, command }: SearchResult) => {
-    if (kind === 'suggestion' || kind === 'pastSearch') {
-      void dispatch({ type: 'openUrl', url: resolveInput(title) });
-      return;
-    }
+  return useCallback(({ command }: SearchResult) => {
     if (command.type === 'stashWorkspace') {
       void stashWorkspace(command.id);
       return;

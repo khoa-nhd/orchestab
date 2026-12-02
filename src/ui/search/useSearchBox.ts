@@ -6,7 +6,7 @@ import { completionFor, suggest, type Remote } from '../../core/suggest';
 import { useAppState, useHost } from '../useHost';
 
 const PAUSE = 100; // ms after the last change of the text before history and Google are asked
-const BURST = 30; // ms: edits closer than this come from a program (an input method), not from keys pressed by hand
+const BURST = 50; // ms: edits closer than this come from a program (an input method), not from keys pressed by hand
 
 type Completion = { resultId: string; rest: string };
 
@@ -71,7 +71,8 @@ export function useSearchBox({ limit, initialQuery = '', onRun, onEscape }: Sear
   const optionId = (index: number) => `${id}-${index}`;
   const listId = `${id}-list`;
 
-  // History and Google, once typing pauses. A newer text aborts what was asked before; an empty answer changes nothing.
+  // History and Google, once typing pauses. A newer text aborts what was asked before. An empty answer, when the rows
+  // shown hold nothing from history or Google either, changes nothing.
   const google = state.settings.googleSuggestions;
   useEffect(() => {
     if (!host.suggest || typed.trim() === '') return;
@@ -82,7 +83,7 @@ export function useSearchBox({ limit, initialQuery = '', onRun, onEscape }: Sear
         const before = latest.current;
         if (isEmpty(answer) && (!before || isEmpty(before.remote))) return;
         setRemote({ query: typed, remote: answer });
-      }, () => {}); // aborted, or the sources failed: their rows stay out
+      }, () => {}); // aborted: a newer text asks for itself (a source that fails answers empty)
     }, PAUSE);
     return () => {
       clearTimeout(timer);
@@ -90,7 +91,8 @@ export function useSearchBox({ limit, initialQuery = '', onRun, onEscape }: Sear
     };
   }, [host, typed, google]);
 
-  // Late rows may complete what was typed, if nothing happened to the field since and the mark was not moved.
+  // An answer for exactly this text may complete it late, if nothing happened to the field since, the mark was not
+  // moved and the last change added to the text.
   useLayoutEffect(() => {
     const el = input.current;
     if (!el || remote?.query !== typed || completion || marked !== null || !inserted.current || composing.current) return;
@@ -104,9 +106,14 @@ export function useSearchBox({ limit, initialQuery = '', onRun, onEscape }: Sear
     if (shown) input.current?.setSelectionRange(typed.length, typed.length + shown.rest.length);
   }, [typed, shown?.resultId, shown?.rest]);
 
-  const completeNow = (text: string) => (
-    completionFor(text, suggest(state, text, remote?.query === text ? remote.remote : undefined, limit)) ?? null
-  );
+  // The rows of the last answer still count while it was for the start of this text: a completion stays while what is
+  // typed matches it (completionFor wants the address to start with the text).
+  const completeNow = (text: string) => {
+    const known = remote && textOf(text).startsWith(textOf(remote.query)) ? remoteFor(text, remote) : undefined;
+    return completionFor(text, suggest(state, text, known, limit)) ?? null;
+  };
+  /** The field shows what was typed again: the completion goes, as in Chrome when the field is left. */
+  const dropCompletion = () => setCompletion(null);
   const mark = (index: number) => {
     setMarked(results[(index + results.length) % results.length]!.id);
     setCompletion(null); // the field shows what was typed again
@@ -176,5 +183,6 @@ export function useSearchBox({ limit, initialQuery = '', onRun, onEscape }: Sear
       onPick: () => onRun(results[index]!),
     }),
     listId,
+    dropCompletion,
   };
 }

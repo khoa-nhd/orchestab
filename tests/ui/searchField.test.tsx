@@ -106,6 +106,19 @@ describe('the start-page search field', () => {
     expect(field().value).toBe('cats');
   });
 
+  it('leaving the field drops the inline completion and keeps what was typed', () => {
+    const s = filled();
+    addTab(s, 'g1', 'gh', { title: 'GitHub', url: 'https://github.com/' });
+    renderApp(s);
+    act(() => field().focus());
+    type('gi');
+    expect(field().value).toBe('github.com/');
+    act(() => field().blur());
+    expect(field().value).toBe('gi');
+    act(() => field().focus());
+    expect(field().value).toBe('gi'); // not completed again by coming back
+  });
+
   it('Ctrl+K while typing "gith" opens the palette with "gith" in it', () => {
     renderApp(filled());
     act(() => field().focus());

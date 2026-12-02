@@ -40,7 +40,7 @@ export async function fetchRemote(query: string, options: { google: boolean; sig
   const { signal } = options;
   const history = deps.history({ text: query, maxResults: 100, startTime: 0 }).then((items) => split(items, query), () => ({ pages: [], searches: [] }));
   const google = options.google && query.trim() !== ''
-    ? deps.fetch(`${GOOGLE_URL}?client=chrome&q=${encodeURIComponent(query)}`, { signal })
+    ? deps.fetch(`${GOOGLE_URL}?client=chrome&ie=UTF-8&oe=UTF-8&q=${encodeURIComponent(query)}`, { signal })
       .then((response) => response.json() as Promise<unknown>)
       .then((json) => (Array.isArray(json) && Array.isArray(json[1]) ? json[1].filter((s): s is string => typeof s === 'string') : []))
       .catch(() => [] as string[])
