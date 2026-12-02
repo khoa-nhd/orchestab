@@ -16,6 +16,37 @@ function host(sendMessage: () => Promise<unknown>) {
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
+describe('ExtensionHost on a New Tab page with the override off', () => {
+  function newTabHost(current: { id?: number } | undefined) {
+    let k = 0;
+    const state = createInitialState({ now: 0, newId: () => `id${++k}` });
+    state.settings.overrideNewTab = false;
+    const update = vi.fn(async () => ({}));
+    vi.stubGlobal('location', { pathname: '/newtab.html' });
+    vi.stubGlobal('chrome', {
+      storage: { local: { get: async () => ({ state }), onChanged: { addListener: () => {} } } },
+      windows: { getCurrent: async () => ({ id: 1 }) },
+      tabs: { getCurrent: async () => current, update },
+      runtime: { sendMessage: async () => undefined },
+    });
+    const made = new ExtensionHost();
+    return { made, update };
+  }
+
+  it('sends this page to Chrome\'s New Tab page, even from a background tab', async () => {
+    const { update } = newTabHost({ id: 7 });
+    await vi.waitFor(() => expect(update).toHaveBeenCalled());
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith(7, { url: 'chrome://new-tab-page' });
+  });
+
+  it('leaves every tab alone when this page is not in a tab', async () => {
+    const { made, update } = newTabHost(undefined);
+    await made.ready;
+    expect(update).not.toHaveBeenCalled();
+  });
+});
+
 describe('ExtensionHost.dispatch', () => {
   const command = { type: 'updateWidget', id: 'n', patch: { text: 'x' } } as const;
 

@@ -33,8 +33,12 @@ export class ExtensionHost implements Host {
     if (!this.state && appStateSchema.safeParse(state).success) this.state = state as AppState;
     if (!this.state) await firstState;
     if (this.mode === 'newtab' && !this.getState().settings.overrideNewTab) {
-      await chrome.tabs.update({ url: 'chrome://new-tab-page' });
-      await new Promise(() => {}); // this page is on its way out
+      // This page's own tab, which need not be the selected one (a New Tab opened in the background).
+      const tab = await chrome.tabs.getCurrent();
+      if (tab?.id !== undefined) {
+        await chrome.tabs.update(tab.id, { url: 'chrome://new-tab-page' });
+        await new Promise(() => {}); // this page is on its way out
+      }
     }
   }
 
