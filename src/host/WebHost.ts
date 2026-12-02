@@ -12,6 +12,7 @@ export const POPUP_BLOCKED = 'Allow pop-ups for this site';
 export const NOT_FROM_WEB = "This address can't be opened from the web version";
 export const STORAGE_FULL = "Your browser's storage is full; recent changes are not saved";
 const UNREADABLE = "The saved data couldn't be read. A copy of it was kept and Orchestab started fresh.";
+export const DATA_LEFT_UNTOUCHED = "The saved data couldn't be read and was left untouched; changes here are not saved";
 const NO_IMPORT = 'There is no import to undo';
 
 /** What this page can do with a window it found or opened by name. */
@@ -65,12 +66,14 @@ function isWebUrl(url: string): boolean {
 /** A saved state, when it is one Orchestab can use as it is. */
 function readState(json: string | null): AppState | undefined {
   if (json === null) return undefined;
+  let state: unknown;
   try {
-    // The same check as a backup; the state itself is kept as it was saved, open tabs open.
-    return parseBackup(`{"app":"orchestab","state":${json}}`).ok ? JSON.parse(json) as AppState : undefined;
+    state = JSON.parse(json);
   } catch {
     return undefined;
   }
+  // The same check as a backup; the state itself is kept as it was saved, open tabs open.
+  return parseBackup(JSON.stringify({ app: 'orchestab', state })).ok ? state as AppState : undefined;
 }
 
 /**
@@ -92,17 +95,28 @@ export class WebHost implements Host {
   private readonly waitingNotices: string[] = []; // until a listener comes
   /** The windows this page opened or found, by tile: the only ones it can close. */
   private readonly windows = new Map<Id, OpenedWindow>();
+  /** The state here has changes the storage has not: changes of other pages do not replace it. */
+  private unsaved = false;
+  /** The storage holds saved data that could not be read nor copied: nothing is written over it. */
+  private leftUntouched = false;
 
   constructor(private readonly env: WebEnv = browserEnv()) {
     const saved = env.storage.getItem(STATE_KEY);
     const state = readState(saved);
     this.state = state ?? createInitialState(this.ctx());
-    if (!state) {
-      if (saved !== null) {
-        this.tryWrite(`${CORRUPT_KEY}${Date.now()}`, saved);
+    if (!state && saved !== null) {
+      if (this.tryWrite(`${CORRUPT_KEY}${Date.now()}`, saved)) {
         this.waitingNotices.push(UNREADABLE);
+      } else {
+        this.leftUntouched = true;
+        this.unsaved = true;
+        this.waitingNotices.push(DATA_LEFT_UNTOUCHED);
       }
-      if (!this.tryWrite(STATE_KEY, JSON.stringify(this.state))) this.waitingNotices.push(STORAGE_FULL);
+    }
+    if (!state && !this.leftUntouched) {
+      const notices: string[] = [];
+      this.save(notices);
+      this.waitingNotices.push(...notices);
     }
     env.onStorage((key) => this.changedElsewhere(key));
   }
@@ -131,14 +145,16 @@ export class WebHost implements Host {
   }
 
   undoImport(): Promise<Answer> {
+    if (this.leftUntouched) return Promise.resolve({ notices: [DATA_LEFT_UNTOUCHED], refused: true });
     const previous = this.kept();
     if (!previous) return Promise.resolve({ notices: [NO_IMPORT], refused: true });
     this.state = previous;
-    const stored = this.tryWrite(STATE_KEY, JSON.stringify(previous));
+    const notices: string[] = [];
+    const stored = this.save(notices);
     if (stored) this.env.storage.removeItem(BEFORE_IMPORT_KEY);
     this.emit();
     this.tellUndoable();
-    return Promise.resolve(stored ? { notices: [] } : { notices: [STORAGE_FULL], refused: true });
+    return Promise.resolve(stored ? { notices } : { notices, refused: true });
   }
 
   faviconUrl = (url: string): string => (isWebUrl(url) ? `${new URL(url).origin}/favicon.ico` : 'data:,'); // data:, fails: a letter
@@ -167,6 +183,8 @@ export class WebHost implements Host {
 
   /** An import: checked as a backup is, and the state it replaces kept for an undo. */
   private replace(next: AppState): Answer {
+    // An import would be written over the data that was left untouched.
+    if (this.leftUntouched) return { notices: [DATA_LEFT_UNTOUCHED], refused: true };
     const checked = parseBackup(JSON.stringify({ app: 'orchestab', state: next }));
     if (!checked.ok) return { notices: [checked.error], refused: true };
     const keptBefore = this.env.storage.getItem(BEFORE_IMPORT_KEY);
@@ -177,6 +195,7 @@ export class WebHost implements Host {
       return { notices: [STORAGE_FULL], refused: true };
     }
     this.state = checked.backup.state;
+    this.unsaved = false;
     this.emit();
     this.tellUndoable();
     return { notices: [] };
@@ -246,9 +265,13 @@ export class WebHost implements Host {
 
   /** Writes the whole state. When the storage is full, the state stays in memory and the next change tries again. */
   private save(notices: string[]): boolean {
-    if (this.tryWrite(STATE_KEY, JSON.stringify(this.state))) return true;
-    notices.push(STORAGE_FULL);
-    return false;
+    if (this.leftUntouched) {
+      notices.push(DATA_LEFT_UNTOUCHED);
+      return false;
+    }
+    this.unsaved = !this.tryWrite(STATE_KEY, JSON.stringify(this.state));
+    if (this.unsaved) notices.push(STORAGE_FULL);
+    return !this.unsaved;
   }
 
   private kept(): AppState | undefined {
@@ -256,7 +279,10 @@ export class WebHost implements Host {
   }
 
   private changedElsewhere(key: string | null): void {
-    if (key === null || key === STATE_KEY) {
+    if (this.unsaved && (key === null || key === STATE_KEY)) {
+      // What is here wins at the next write; until then it is shown, and the reason told again.
+      this.notify(this.leftUntouched ? DATA_LEFT_UNTOUCHED : STORAGE_FULL);
+    } else if (key === null || key === STATE_KEY) {
       const state = readState(this.env.storage.getItem(STATE_KEY));
       if (state) {
         this.state = state;
@@ -264,6 +290,11 @@ export class WebHost implements Host {
       }
     }
     if (key === null || key === BEFORE_IMPORT_KEY) this.tellUndoable();
+  }
+
+  private notify(message: string): void {
+    if (this.noticeListeners.size === 0) this.waitingNotices.push(message);
+    for (const listener of [...this.noticeListeners]) listener(message);
   }
 
   private emit(): void {

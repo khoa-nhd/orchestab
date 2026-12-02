@@ -4,7 +4,7 @@ import { createInitialState } from '../../src/core/defaults';
 import type { AppState, Command } from '../../src/core/types';
 import type { Host } from '../../src/host/Host';
 import {
-  BEFORE_IMPORT_KEY, NOT_FROM_WEB, POPUP_BLOCKED, STATE_KEY, STORAGE_FULL, WebHost, type OpenedWindow, type WebEnv,
+  BEFORE_IMPORT_KEY, DATA_LEFT_UNTOUCHED, NOT_FROM_WEB, POPUP_BLOCKED, STATE_KEY, STORAGE_FULL, WebHost, type OpenedWindow, type WebEnv,
 } from '../../src/host/WebHost';
 
 /** A window as the page sees it: blank, or at a page it may read only when it is of the same origin. */
@@ -253,6 +253,46 @@ describe('WebHost', () => {
     b.storage.quota = Infinity; // room again: the next change saves everything
     expect(await host.dispatch({ type: 'createWorkspace', name: 'Saved' })).toEqual({ notices: [] });
     expect(Object.values(stored(b).workspaces).map((w) => w.name)).toEqual(expect.arrayContaining(['Unsaved', 'Saved']));
+  });
+
+  it('after a failed save, keeps its unsaved state over a change from another page, and writes it next', async () => {
+    const b = new FakeBrowser();
+    const host = b.page();
+    const other = b.page();
+    const notices: string[] = [];
+    host.onNotice((m) => notices.push(m));
+    b.storage.quota = 0;
+    await host.dispatch({ type: 'createWorkspace', name: 'Unsaved' });
+    b.storage.quota = Infinity;
+    await other.dispatch({ type: 'createWorkspace', name: 'Other' });
+    const names = (s: AppState) => Object.values(s.workspaces).map((w) => w.name).sort();
+    expect(names(host.getState())).toEqual(['Main', 'Unsaved']);
+    expect(notices).toEqual([STORAGE_FULL]);
+
+    expect(await host.dispatch({ type: 'createWorkspace', name: 'Next' })).toEqual({ notices: [] });
+    expect(names(stored(b))).toEqual(['Main', 'Next', 'Unsaved']); // the last write wins
+    await other.dispatch({ type: 'createWorkspace', name: 'Later' }); // saved again: other pages are followed
+    expect(names(host.getState())).toEqual(['Later', 'Main', 'Next', 'Unsaved']);
+  });
+
+  it('leaves unreadable saved data untouched when no copy of it fits, and saves nothing over it', async () => {
+    const b = new FakeBrowser();
+    const saved = JSON.stringify({ version: 2, pad: 'x'.repeat(20_000) }); // from a newer build, say
+    b.storage.setItem(STATE_KEY, saved);
+    b.storage.quota = 10_000; // a fresh state fits; a copy of the saved one does not
+    const host = b.page();
+    const notices: string[] = [];
+    host.onNotice((m) => notices.push(m));
+    expect(notices).toEqual([DATA_LEFT_UNTOUCHED]);
+    expect(b.storage.getItem(STATE_KEY)).toBe(saved);
+    expect([...b.storage.items.keys()].filter((k) => k.startsWith(`${STATE_KEY}.corrupt.`))).toEqual([]);
+
+    expect(await host.dispatch({ type: 'createWorkspace', name: 'Here' })).toEqual({ notices: [DATA_LEFT_UNTOUCHED], refused: true });
+    expect(Object.values(host.getState().workspaces).map((w) => w.name)).toContain('Here');
+    expect(b.storage.getItem(STATE_KEY)).toBe(saved);
+    const backup = createInitialState({ now: 0, newId: () => crypto.randomUUID() });
+    expect(await host.dispatch({ type: 'replaceState', state: backup })).toEqual({ notices: [DATA_LEFT_UNTOUCHED], refused: true });
+    expect(b.storage.getItem(STATE_KEY)).toBe(saved);
   });
 
   it('keeps a copy of unreadable saved data and starts fresh, with a notice', () => {
