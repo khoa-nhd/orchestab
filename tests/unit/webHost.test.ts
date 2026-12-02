@@ -147,10 +147,10 @@ describe('WebHost', () => {
     expect([...b.windows.values()][0]!.navigations).toEqual([SITE]);
   });
 
-  it('cuts the opened site off from this page before navigating it', async () => {
+  it('leaves the opener of the window it navigates: without it Chrome does not find the window by its name', async () => {
     const b = new FakeBrowser();
     const { tab } = await openSite(b.page());
-    expect(b.windows.get(`orchestab_${tab.id}`)!.opener).toBeNull();
+    expect(b.windows.get(`orchestab_${tab.id}`)!.opener).toBe('the Orchestab page');
   });
 
   it('refuses non-http(s) URLs and reports a blocked pop-up', async () => {

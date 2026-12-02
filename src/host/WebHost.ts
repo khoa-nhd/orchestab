@@ -15,7 +15,7 @@ const UNREADABLE = "The saved data couldn't be read. A copy of it was kept and O
 const NO_IMPORT = 'There is no import to undo';
 
 /** What this page can do with a window it found or opened by name. */
-export interface OpenedWindow { readonly closed: boolean; location: { href: string }; opener: unknown; focus(): void; close(): void }
+export interface OpenedWindow { readonly closed: boolean; location: { href: string }; focus(): void; close(): void }
 
 /** The browser, as far as the web version uses it. */
 export interface WebEnv {
@@ -220,7 +220,7 @@ export class WebHost implements Host {
       w.focus();
       return;
     }
-    w.opener = null; // the site cannot reach this page through it
+    // The opener stays: with it cut, Chrome no longer finds the window by its name and every click opened another.
     w.location.href = url;
   }
 
