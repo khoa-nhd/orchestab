@@ -560,6 +560,14 @@ describe('restart', () => {
     expect(run(s, snap, { startup: false, sleepRestored: true }).effects).toMatchObject([{ type: 'discard', tabs: [{ id: 'a' }] }]);
     expect(run(s, snap, { startup: false }).state.tabs.a!.status).toBe('open');
   });
+
+  it('puts no restored tab to sleep when sleep is turned off', () => {
+    const s = withTabs(ghost('a', 'g1', 1));
+    s.settings.sleepEnabled = false;
+    const snap = snapOf(snapTab(1, 'https://a.test/'));
+    expect(run(s, snap, STARTUP).effects).toEqual([]);
+    expect(run(s, snap, { startup: true, sleepRestored: true }).effects).toEqual([]);
+  });
 });
 
 describe('isHiddenUrl', () => {

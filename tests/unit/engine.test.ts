@@ -213,6 +213,17 @@ describe('session', () => {
     expect(w.notices()).toEqual([]);
   });
 
+  it('leaves restored tabs awake after a browser start when sleep is turned off', async () => {
+    const s = withTiles(initial({ sleepEnabled: false }), { id: 'a' }, { id: 'b' });
+    const w = world((api) => {
+      for (const id of ['a', 'b']) api.add(1, { url: `https://${id}.test/`, active: id === 'b' });
+    }, s);
+    w.engine.browserStarted();
+    await w.engine.reconcile();
+    expect(Object.values(w.state().tabs).map((t) => `${t.id} ${t.status}`).sort()).toEqual(['a open', 'b open']);
+    expect(w.count('discardTab')).toBe(0);
+  });
+
   it('sleeps restored tabs when a dispatch runs before the browser start is reported', async () => {
     const w = world((api) => { api.add(1, { url: 'https://a.test/' }); api.add(1, { active: true }); }, withTiles(initial(), { id: 'a' }));
     const first = w.dispatch({ type: 'createWorkspace', name: 'X' });

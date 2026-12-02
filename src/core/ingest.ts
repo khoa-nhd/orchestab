@@ -10,7 +10,7 @@ export interface SnapGroup { chromeGroupId: number; windowId: number; title: str
 export interface Snapshot { tabs: SnapTab[]; groups: SnapGroup[] }
 export interface IngestInfo {
   closedByUser: number[]; replaced: [oldId: number, newId: number][]; startup: boolean;
-  /** Put reconnected tabs to sleep; defaults to `startup`. */
+  /** Put reconnected tabs to sleep, if sleep is on; defaults to `startup`. */
   sleepRestored?: boolean;
   /** Chrome tabs now showing a page the caller filters out of the snapshot. */
   hidden?: number[];
@@ -198,7 +198,7 @@ export function ingest(state: AppState, snap: Snapshot, info: IngestInfo, ctx: C
   }
 
   const effects: Effect[] = [];
-  if ((info.sleepRestored ?? info.startup) && restored.length > 0) {
+  if ((info.sleepRestored ?? info.startup) && s.settings.sleepEnabled && restored.length > 0) {
     effects.push({ type: 'discard', tabs: structuredClone(restored) });
   }
   return { state: sameTabs(state, s) ? state : s, effects };
