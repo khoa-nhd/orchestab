@@ -17,6 +17,7 @@ const PERMISSIONS: [name: string, why: string][] = [
   ['Alarms', 'Check once a minute which tabs are idle.'],
   ['Scripting', 'Watch for unsaved text in pages that were open before Orchestab came.'],
   ['Site icons', 'Show the icons of sites without asking the sites themselves.'],
+  ['History', 'Read history to suggest pages and past searches as you type.'],
   ['All sites', 'Notice unsaved text in forms, so those tabs never sleep. Page text is never read or stored.'],
 ];
 
