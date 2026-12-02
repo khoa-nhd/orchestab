@@ -21,10 +21,12 @@ export function resolveInput(text: string): string {
 }
 
 export interface SearchResult {
-  kind: 'tab' | 'inactive' | 'link' | 'command' | 'web';
+  kind: 'tab' | 'inactive' | 'link' | 'command' | 'web' | 'history' | 'pastSearch' | 'suggestion';
   id: string; // unique, and the same for the same thing
   title: string;
   subtitle: string;
+  url?: string; // of a tab, a link or a history page
+  switchTab?: true; // an open tab that matches strongly: "Switch to this tab"
   command: Command | { type: 'ui'; action: 'settings' | 'frequent' | 'newGroup' | 'newWorkspace' | 'collapseAll' };
 }
 
@@ -35,14 +37,14 @@ const RECENT = 8; // tabs shown for an empty query
 const PREFIX = 0;
 const WORD_START = 1;
 const SUBSTRING = 2;
-const NO_MATCH = 3;
+export const NO_MATCH = 3;
 const ORDER = { open: 0, asleep: 1, ghost: 1, link: 2, inactive: 3, command: 4 };
 
 /** Something that can be found. Its result is made only when it is. */
 interface Candidate { fields: string[]; order: number; at: number; result: () => SearchResult }
 
 /** For comparing: lower case, without diacritics. */
-const fold = (text: string) => text.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase().replace(/đ/g, 'd');
+export const fold = (text: string) => text.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase().replace(/đ/g, 'd');
 
 function parts(url: string): { host: string; path: string } {
   let parsed: URL;
@@ -60,7 +62,7 @@ function parts(url: string): { host: string; path: string } {
 }
 
 /** Title; host and path as one, also without the "www.". */
-function fieldsOf({ title, url }: Link | Tab): string[] {
+function fieldsOf({ title, url }: { title: string; url: string }): string[] {
   const { host, path } = parts(url);
   return [fold(title.trim()), fold(host + path), ...(host.startsWith('www.') ? [fold(host.slice(4) + path)] : [])];
 }
@@ -93,19 +95,20 @@ function workspaceName(state: AppState, id: string | undefined): string | undefi
   return state.workspaceOrder.length > 1 ? state.workspaces[id ?? '']?.name : undefined;
 }
 
+function tabResult(state: AppState, tab: Tab): SearchResult {
+  const kind = tab.status === 'inactive' ? 'inactive' : 'tab';
+  const group = state.groups[tab.groupId];
+  const place = kind === 'inactive' ? 'Inactive' : group && (group.title.trim() || 'Untitled');
+  return {
+    kind, id: `${kind}:${tab.id}`, title: titleOf(tab), url: tab.url,
+    subtitle: join(parts(tab.url).host, place, workspaceName(state, group?.workspaceId)),
+    command: { type: 'openTab', tabId: tab.id },
+  };
+}
+
 function tabCandidates(state: AppState): Candidate[] {
   return Object.values(state.tabs).map((tab): Candidate => ({
-    fields: fieldsOf(tab), order: ORDER[tab.status], at: tab.lastActiveAt,
-    result: () => {
-      const kind = tab.status === 'inactive' ? 'inactive' : 'tab';
-      const group = state.groups[tab.groupId];
-      const place = kind === 'inactive' ? 'Inactive' : group && (group.title.trim() || 'Untitled');
-      return {
-        kind, id: `${kind}:${tab.id}`, title: titleOf(tab),
-        subtitle: join(parts(tab.url).host, place, workspaceName(state, group?.workspaceId)),
-        command: { type: 'openTab', tabId: tab.id },
-      };
-    },
+    fields: fieldsOf(tab), order: ORDER[tab.status], at: tab.lastActiveAt, result: () => tabResult(state, tab),
   }));
 }
 
@@ -114,7 +117,7 @@ function linkCandidates(state: AppState): Candidate[] {
   return widgets.flatMap((widget) => widget.links.map((link): Candidate => ({
     fields: fieldsOf(link), order: ORDER.link, at: 0,
     result: () => ({
-      kind: 'link', id: `link:${widget.id}:${link.id}`, title: titleOf(link),
+      kind: 'link', id: `link:${widget.id}:${link.id}`, title: titleOf(link), url: link.url,
       subtitle: join(parts(link.url).host, widget.title.trim(), workspaceName(state, widget.workspaceId)),
       command: { type: 'openUrl', url: link.url },
     }),
@@ -145,11 +148,41 @@ function commands(state: AppState): SearchResult[] {
   ];
 }
 
-function webResult(query: string): SearchResult {
+/** "Search Google for …", or "Open <address>" when the query is one. */
+export function webResult(query: string): SearchResult {
   let title = 'Search Google';
   if (addressOf(query) !== undefined) title = `Open ${query}`;
   else if (query !== '') title = `Search Google for “${query}”`;
   return { kind: 'web', id: 'web', title, subtitle: '', command: { type: 'openUrl', url: resolveInput(query) } };
+}
+
+/** For matching: folded, trimmed, one space between words. */
+const textOf = (query: string) => fold(query).trim().replace(/\s+/g, ' ');
+
+/** How well the query finds a title and address (`NO_MATCH` when it does not), the way search() ranks: less is better. */
+export function rankOf(query: string, item: { title: string; url: string }): number {
+  const text = textOf(query);
+  return text === '' ? NO_MATCH : match(fieldsOf(item), text, text.split(' '));
+}
+
+/** The query starts the title or the address (with or without scheme and "www."), or every word of it starts a title word. */
+function isStrong(text: string, item: { title: string; url: string }): boolean {
+  const fields = [...fieldsOf(item), fold(item.url)];
+  return fields.some((f) => f.startsWith(text)) || text.split(' ').every((w) => matchIn(fields[0]!, w) <= WORD_START);
+}
+
+/** Open, asleep and ghost tabs the query finds strongly, the best first, at most `max`; marked `switchTab`. */
+export function strongTabs(state: AppState, query: string, max: number): SearchResult[] {
+  const text = textOf(query);
+  if (text === '') return [];
+  return Object.values(state.tabs)
+    .filter((tab) => tab.status !== 'inactive' && isStrong(text, tab))
+    .map((tab) => ({ tab, rank: match(fieldsOf(tab), text, text.split(' ')) }))
+    .sort(({ tab: a, rank }, { tab: b, rank: other }) => (
+      rank - other || ORDER[a.status] - ORDER[b.status] || b.lastActiveAt - a.lastActiveAt || compare(fold(a.title), fold(b.title))
+    ))
+    .slice(0, max)
+    .map(({ tab }) => ({ ...tabResult(state, tab), switchTab: true as const }));
 }
 
 const compare = (a: string | undefined, b: string | undefined) => (a === b ? 0 : (a ?? '') < (b ?? '') ? -1 : 1);
@@ -159,7 +192,7 @@ const compare = (a: string | undefined, b: string | undefined) => (a === b ? 0 :
  * Without a query: the recent tabs, and what can be done. Pure.
  */
 export function search(state: AppState, query: string, limit = LIMIT): SearchResult[] {
-  const text = fold(query).trim().replace(/\s+/g, ' ');
+  const text = textOf(query);
   const web = webResult(query.trim());
   const actions = commands(state);
   const room = Math.max(0, limit - 1);
