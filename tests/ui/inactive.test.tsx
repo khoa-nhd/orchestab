@@ -114,6 +114,27 @@ describe('the drawer', () => {
     expect(host.sent).toHaveLength(3);
   });
 
+  it('after an entry opens or is restored, the focus goes to the next entry, else the one before, else the toggle', async () => {
+    const { user } = renderApp(filled());
+    open();
+    expect(entries()).toEqual(['p', 'w2x', 'w1x', 'o', 'l']);
+    act(() => entry('w1x').focus());
+    await user.keyboard('{Enter}'); // opens it
+    expect(document.activeElement).toBe(entry('o')); // across sections too
+    fireEvent.contextMenu(entry('o'));
+    await user.click(item('Restore'));
+    expect(entries()).toEqual(['p', 'w2x', 'l']);
+    expect(document.activeElement).toBe(entry('l'));
+    await user.click(within(drawer()).getByRole('button', { name: 'Restore Title l' }));
+    expect(document.activeElement).toBe(entry('w2x')); // the last: the one before
+    fireEvent.contextMenu(entry('w2x'));
+    await user.click(item('Open'));
+    expect(document.activeElement).toBe(entry('p'));
+    await user.click(within(drawer()).getByRole('button', { name: 'Restore Title p' }));
+    expect(entries()).toEqual([]);
+    expect(document.activeElement).toBe(toggle());
+  });
+
   it('belongs to its workspace, and is collapsed again in the next', async () => {
     const s = filled();
     addEntry(s, 'side', undefined, {}, 'w2');

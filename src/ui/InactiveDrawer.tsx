@@ -1,5 +1,5 @@
 import { Archive, ArchiveRestore, ChevronRight, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
-import { memo, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { sameValue } from '../core/commands/board';
 import type { AppState, GroupColor, Id, Tab, Workspace } from '../core/types';
 import { menuPoint, useMenu } from './ContextMenu';
@@ -56,6 +56,12 @@ export function InactiveDrawer({ workspaceId }: { workspaceId: Id }) {
     if (down > 0) window.scrollBy({ top: down, behavior: 'instant' });
   }, [open]);
 
+  /** An entry is about to go: the focus moves to the next one, else the one before, else the toggle. */
+  const leave = useCallback((id: Id) => {
+    const all = [...body.current!.querySelectorAll<HTMLElement>('[data-inactive-id]')];
+    const at = all.findIndex((e) => e.dataset.inactiveId === id);
+    (all[at + 1] ?? all[at - 1] ?? toggle.current!).focus({ preventScroll: true });
+  }, []);
   const restore = (tabIds: Id[], andOpen: boolean) => {
     toggle.current!.focus(); // the button goes away with what it restores
     void dispatch({ type: 'restoreInactive', tabIds, open: andOpen });
@@ -95,7 +101,7 @@ export function InactiveDrawer({ workspaceId }: { workspaceId: Id }) {
                 </button>
               </header>
               <ul className="tiles drawer-entries" data-layout="list" data-size="M">
-                {tabs.map((tab) => <Entry key={tab.id} tab={tab} requestDelete={ui.requestDelete} />)}
+                {tabs.map((tab) => <Entry key={tab.id} tab={tab} requestDelete={ui.requestDelete} leave={leave} />)}
               </ul>
             </section>
           );
@@ -112,9 +118,9 @@ function DropHint() {
   ) : null;
 }
 
-interface EntryProps { tab: Tab; requestDelete: ReturnType<typeof useUi>['requestDelete'] }
+interface EntryProps { tab: Tab; requestDelete: ReturnType<typeof useUi>['requestDelete']; leave: (id: Id) => void }
 
-function EntryTile({ tab, requestDelete }: EntryProps) {
+function EntryTile({ tab, requestDelete, leave }: EntryProps) {
   const dispatch = useDispatch();
   const openMenu = useMenu();
   const drag = useDragStore();
@@ -122,8 +128,14 @@ function EntryTile({ tab, requestDelete }: EntryProps) {
   const { id } = tab;
   const title = tabTitle(tab);
   const host = hostname(tab.url);
-  const open = () => { void dispatch({ type: 'openTab', tabId: id }); };
-  const restore = () => { void dispatch({ type: 'restoreInactive', tabIds: [id], open: false }); };
+  const open = () => {
+    leave(id);
+    void dispatch({ type: 'openTab', tabId: id });
+  };
+  const restore = () => {
+    leave(id);
+    void dispatch({ type: 'restoreInactive', tabIds: [id], open: false });
+  };
   const remove = () => requestDelete({ kind: 'inactive', ids: [id] });
   const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Delete' && !e.repeat && !drag.item) remove(); };
   return (
@@ -156,4 +168,4 @@ function EntryTile({ tab, requestDelete }: EntryProps) {
 }
 
 /** Compared by value, like the tiles. */
-const Entry = memo(EntryTile, (a, b) => a.requestDelete === b.requestDelete && sameValue(a.tab, b.tab));
+const Entry = memo(EntryTile, (a, b) => a.requestDelete === b.requestDelete && a.leave === b.leave && sameValue(a.tab, b.tab));
