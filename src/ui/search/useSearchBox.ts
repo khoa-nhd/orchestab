@@ -1,18 +1,19 @@
 import {
   useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type CompositionEvent, type KeyboardEvent,
 } from 'react';
-import type { SearchResult } from '../../core/search';
+import { textOf, type SearchResult } from '../../core/search';
 import { completionFor, suggest, type Remote } from '../../core/suggest';
 import { useAppState, useHost } from '../useHost';
 
 const PAUSE = 100; // ms after the last change of the text before history and Google are asked
+const BURST = 30; // ms: edits closer than this come from a program (an input method), not from keys pressed by hand
 
 type Completion = { resultId: string; rest: string };
 
 export interface SearchBoxOptions {
   /** Most results. */
   limit: number;
-  /** The text it starts with; it is not completed. */
+  /** The text it starts with; it is not completed. Read when the field mounts only: later values change nothing. */
   initialQuery?: string;
   onRun: (result: SearchResult) => void;
   onEscape: () => void;
@@ -22,6 +23,16 @@ const isEmpty = (r: Remote) => r.pages.length + r.searches.length + r.google.len
 const caretAtEnd = (el: HTMLInputElement, text: string) => (
   el.value === text && el.selectionStart === text.length && el.selectionEnd === text.length
 );
+
+/**
+ * An answer for an earlier text, while the one for this text is on its way, so rows do not blink at each key: history
+ * pages and past searches are matched against the text again by suggest(); Google's suggestions must start with it.
+ */
+function remoteFor(typed: string, remote: { query: string; remote: Remote } | undefined): Remote | undefined {
+  if (!remote || remote.query === typed) return remote?.remote;
+  const text = textOf(typed);
+  return { ...remote.remote, google: remote.remote.google.filter((g) => textOf(g).startsWith(text)) };
+}
 
 /**
  * A search field with its results: what is typed, history and Google asked once typing pauses, the marked result, and
@@ -39,11 +50,14 @@ export function useSearchBox({ limit, initialQuery = '', onRun, onEscape }: Sear
   const [completion, setCompletion] = useState<Completion | null>(null);
   const composing = useRef(false); // an input method is at work
   const inserted = useRef(false); // the last change of the text added to it: a completion may follow
+  // When a Backspace took only the completion: an input method's Backspace meant the typed letter before it, too.
+  const owed = useRef<number | null>(null);
+  const pointer = useRef<{ x: number; y: number } | null>(null); // where it last moved over the rows
   const latest = useRef(remote);
   latest.current = remote;
 
   const results = useMemo(
-    () => suggest(state, typed, remote?.query === typed ? remote.remote : undefined, limit),
+    () => suggest(state, typed, remoteFor(typed, remote), limit),
     [state, typed, remote, limit],
   );
   const shown = completion && results.some((r) => r.id === completion.resultId) ? completion : null;
@@ -66,7 +80,7 @@ export function useSearchBox({ limit, initialQuery = '', onRun, onEscape }: Sear
       host.suggest!(typed, { google, signal: controller.signal }).then((answer) => {
         if (controller.signal.aborted) return;
         const before = latest.current;
-        if (isEmpty(answer) && (before?.query !== typed || isEmpty(before.remote))) return;
+        if (isEmpty(answer) && (!before || isEmpty(before.remote))) return;
         setRemote({ query: typed, remote: answer });
       }, () => {}); // aborted, or the sources failed: their rows stay out
     }, PAUSE);
@@ -100,10 +114,21 @@ export function useSearchBox({ limit, initialQuery = '', onRun, onEscape }: Sear
 
   const onChange = (e: ChangeEvent<HTMLInputElement>) => {
     const el = e.currentTarget;
-    const text = el.value;
+    let text = el.value;
     const inputType = (e.nativeEvent as Partial<InputEvent>).inputType ?? '';
+    const time = e.nativeEvent.timeStamp;
+    const atEnd = caretAtEnd(el, text);
+    const burst = owed.current !== null && time - owed.current <= BURST;
+    // Telex input methods replace a letter by sending Backspace and the new one: with a completion shown, that
+    // Backspace took only the completion. Further Backspaces of the burst act on the text; the letter is taken at the end.
+    if (inputType.startsWith('delete')) owed.current = (shown && text === typed) || burst ? time : null;
+    else {
+      const replacing = burst && inputType.startsWith('insert') && atEnd && text.startsWith(typed);
+      if (replacing) text = typed.slice(0, -1) + text.slice(typed.length);
+      owed.current = null;
+    }
     const grew = inputType.startsWith('insert') || (inputType === '' && text.length > typed.length);
-    inserted.current = grew && !composing.current && caretAtEnd(el, text);
+    inserted.current = grew && !composing.current && atEnd;
     setTyped(text);
     setMarked(null);
     setCompletion(inserted.current ? completeNow(text) : null);
@@ -142,7 +167,12 @@ export function useSearchBox({ limit, initialQuery = '', onRun, onEscape }: Sear
     optionProps: (index: number) => ({
       id: optionId(index),
       selected: index === at,
-      onHover: () => { if (index !== at) mark(index); },
+      // Only a pointer that moved: rows moving under a still one (late results) do not mark.
+      onHover: ({ clientX: x, clientY: y }: { clientX: number; clientY: number }) => {
+        if (pointer.current?.x === x && pointer.current.y === y) return;
+        pointer.current = { x, y };
+        if (index !== at) mark(index);
+      },
       onPick: () => onRun(results[index]!),
     }),
     listId,

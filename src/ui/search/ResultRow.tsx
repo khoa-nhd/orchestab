@@ -26,7 +26,8 @@ function ResultIcon({ result }: { result: SearchResult }) {
 
 /** One result in a list of them: icon, title, where it is, and whether it is an open tab to switch to or asleep. */
 export function ResultRow({ result, state, selected, id, onPick, onHover }: {
-  result: SearchResult; state: AppState; selected: boolean; id: string; onPick: () => void; onHover: () => void;
+  result: SearchResult; state: AppState; selected: boolean; id: string; onPick: () => void;
+  onHover: (e: { clientX: number; clientY: number }) => void;
 }) {
   return (
     <li id={id} className="palette-option" role="option" aria-selected={selected} onPointerMove={onHover} onClick={onPick}>

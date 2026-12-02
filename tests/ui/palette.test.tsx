@@ -446,6 +446,77 @@ describe('history, Google and inline completion', () => {
     expect(active()).toEqual(['Search Google for “dog house”']);
   });
 
+  it('a Telex Backspace right before a letter replaces the typed letter, not only the completion', () => {
+    const s = filled();
+    addTab(s, 'g1', 'vn', { title: 'Vietnam', url: 'https://vietnam.vn/' });
+    addTab(s, 'g1', 'hn', { title: 'Huong', url: 'https://huong.vn/' });
+    renderApp(s);
+    ctrlK();
+    edit('vie');
+    expect(input().value).toBe('vietnam.vn/');
+    edit('vie', 'deleteContentBackward'); // the input method's Backspace: it took the completion
+    edit('vieê'); // and its letter, at once
+    expect(input().value).toBe('viê');
+    expect(selection()).toEqual([3, 3]);
+    key('Escape');
+
+    ctrlK();
+    edit('huo');
+    expect(input().value).toBe('huong.vn/');
+    edit('huo', 'deleteContentBackward');
+    edit('hu', 'deleteContentBackward');
+    edit('huươ');
+    expect(input().value).toBe('hươ');
+  });
+
+  it('a Backspace by hand takes only the completion, and the letter typed later is added', async () => {
+    vi.useFakeTimers();
+    const s = filled();
+    addTab(s, 'g1', 'vn', { title: 'Vietnam', url: 'https://vietnam.vn/' });
+    renderApp(s);
+    ctrlK();
+    edit('vie');
+    edit('vie', 'deleteContentBackward');
+    expect(input().value).toBe('vie');
+    await act(async () => { await vi.advanceTimersByTimeAsync(150); });
+    edit('vieê');
+    expect(input().value).toBe('vieê');
+  });
+
+  it('while the answer for more text is on its way, the rows of the last answer that still match stay', async () => {
+    vi.useFakeTimers();
+    const { host } = renderApp(filled());
+    const { answer } = deferred(host);
+    ctrlK();
+    edit('ge');
+    await pause();
+    await answer('ge', {
+      google: ['gemini', 'george'], searches: ['gemstones', 'get well'],
+      pages: [page('https://example.org/gem', 'Gem shop'), page('https://example.org/get', 'Get started')],
+    });
+    expect(options()).toEqual(['Search Google for “ge”', 'gemini', 'george', 'gemstones', 'get well', 'Gem shop', 'Get started']);
+    edit('gem');
+    expect(options()).toEqual(['Search Google for “gem”', 'gemini', 'gemstones', 'Gem shop']);
+    expect(input().value).toBe('gem'); // no completion from an answer for other text
+    await pause();
+    await answer('gem', { google: ['gem tv'] });
+    expect(options()).toEqual(['Search Google for “gem”', 'gem tv']);
+  });
+
+  it('rows moving under a still pointer do not move the mark', () => {
+    renderApp(filled());
+    ctrlK();
+    type('cats');
+    fireEvent.pointerMove(option('Cats two'), { clientX: 10, clientY: 50 });
+    expect(active()).toEqual(['Cats two']);
+    key('ArrowUp');
+    expect(active()).toEqual(['Cats one']);
+    fireEvent.pointerMove(option('Search Google for “cats”'), { clientX: 10, clientY: 50 }); // the list moved, not the pointer
+    expect(active()).toEqual(['Cats one']);
+    fireEvent.pointerMove(option('Search Google for “cats”'), { clientX: 12, clientY: 52 });
+    expect(active()).toEqual(['Search Google for “cats”']);
+  });
+
   it('googleSuggestions off: host.suggest is called with google: false', async () => {
     vi.useFakeTimers();
     const s = filled();
