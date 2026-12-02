@@ -15,6 +15,7 @@
 .install-text strong { color: var(--text); font-weight: 600; }
 
 .install-help { width: min(440px, 100%); }
+.install-help .dialog-text { margin-top: 16px; }
 .install-steps {
   display: grid;
   gap: 10px;
