@@ -15,18 +15,26 @@ const HEADINGS: Partial<Record<SearchResult['kind'], string>> = { tab: 'Recent',
 
 /** Ctrl+K and what it opens: a field that finds everything. */
 export function Palette() {
-  const { paletteOpen, setPaletteOpen, paletteQuery } = useUi();
+  const { paletteOpen, setPaletteOpen, paletteQuery, openPalette } = useUi();
   const drag = useDragStore();
   useEffect(() => {
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
       e.preventDefault(); // Chrome's own would leave the page
       if (e.repeat || drag.item || (!paletteOpen && isOverlayOpen())) return;
+      // From the start-page field, its text comes along; the field lets go, so its list does not come back after.
+      const field = (e.target as Element).closest?.<HTMLInputElement>('[data-search-field]');
+      const typed = field?.dataset.searchField ?? '';
+      if (!paletteOpen && typed.trim() !== '') {
+        field!.blur();
+        openPalette(typed);
+        return;
+      }
       setPaletteOpen(!paletteOpen);
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [paletteOpen, setPaletteOpen, drag]);
+  }, [paletteOpen, setPaletteOpen, openPalette, drag]);
   return paletteOpen ? <OpenPalette initialQuery={paletteQuery} close={() => setPaletteOpen(false)} /> : null;
 }
 

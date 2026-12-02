@@ -5,7 +5,8 @@ import { useDispatch } from '../useHost';
 const SHORTCUT_PAGE = 'chrome://extensions/shortcuts';
 
 const SHORTCUTS: [keys: string, what: string][] = [
-  ['Alt+Q', 'Open Orchestab, from any page'], ['Ctrl+K', 'Search tabs, links and the web'], ['F', 'Show or hide Frequent'],
+  ['Alt+Q', 'Open Orchestab, from any page'], ['Ctrl+K', 'Search tabs, links and the web'], ['/', 'Go to the search field'],
+  ['F', 'Show or hide Frequent'],
   ['Ctrl+Z', 'Undo the last close or move'], ['Delete', 'Close the focused tab'],
 ];
 

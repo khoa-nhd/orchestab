@@ -14,3 +14,51 @@
   white-space: nowrap;
 }
 .palette-option[aria-selected='true'] .result-chip { color: var(--text); }
+
+/* The start-page field: under the top bar and Frequent, above the board; it scrolls with the page. */
+.search-field {
+  position: relative;
+  flex: none;
+  width: min(640px, 100% - 32px);
+  margin: 24px auto 0;
+}
+.search-field-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding: 0 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  color: var(--muted);
+  transition: border-color var(--motion), box-shadow var(--motion);
+}
+.search-field-box:hover { border-color: light-dark(rgba(0, 0, 0, .24), rgba(255, 255, 255, .24)); }
+.search-field-box:focus-within { border-color: var(--accent-ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+:root[data-wallpaper] .search-field-box { background: color-mix(in srgb, var(--panel) var(--panel-opacity), transparent); }
+.search-field-box input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font-size: 15px;
+}
+.search-field-box input::placeholder { color: var(--muted); opacity: 1; }
+
+/* Its list lies over the board: under the top bar, menus and dialogs. */
+.search-field-list {
+  position: absolute;
+  z-index: 9;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  background: var(--overlay);
+  box-shadow: var(--shadow);
+}

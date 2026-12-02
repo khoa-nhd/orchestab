@@ -8,7 +8,7 @@ const EDGE = 48; // from the edges of the window: there it scrolls
 const GAIN = 20; // px a second for each px into the edge
 const MAX_SPEED = 900; // px a second
 const MAX_FRAME = 50; // ms: after a pause it does not jump
-const NOT_FROM = '.tile, .panel-header, button, input, textarea, select, a, label, [contenteditable]';
+const NOT_FROM = '.tile, .panel-header, .search-field, button, input, textarea, select, a, label, [contenteditable]';
 
 interface Sweep { start: Point; at: Point; adds: boolean; before: string[] } // start: in the document, at: in the window
 

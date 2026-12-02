@@ -16,6 +16,7 @@ import './dnd/dnd.css';
 import './widgets.css';
 import './drawer.css';
 import { Palette } from './Palette';
+import { SearchField } from './search/SearchField';
 import { ToastProvider, useToast } from './Toasts';
 import { TopBar } from './TopBar';
 import { Undo } from './Undo';
@@ -60,6 +61,7 @@ function Shell() {
       <TopBar />
       <Marquee>
         <Frequent workspaceId={activeWorkspaceId} />
+        <SearchField />
         <Board key={activeWorkspaceId} board="tabs" workspaceId={activeWorkspaceId} />
         <InactiveDrawer key={`inactive:${activeWorkspaceId}`} workspaceId={activeWorkspaceId} />
       </Marquee>

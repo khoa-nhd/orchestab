@@ -110,7 +110,7 @@ test('the palette switches to tabs of any workspace, opens Inactive entries, and
   const active = () => b.worker.evaluate(async () => (await chrome.tabs.query({ active: true })).map((t) => t.url));
 
   await app.keyboard.press('Control+k');
-  const field = app.getByRole('combobox', { name: 'Search' });
+  const field = app.getByRole('combobox', { name: 'Search', exact: true }); // not the start-page field
   await expect(field).toBeFocused();
   await app.keyboard.type('two');
   await expect(app.getByRole('option').first()).toContainText('Main');
