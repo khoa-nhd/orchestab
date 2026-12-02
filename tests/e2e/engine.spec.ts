@@ -141,6 +141,20 @@ test('Ctrl+T shows Chrome\'s own page when the override is off', async ({ browse
   await expect(app.locator('button[data-tab-id]')).toHaveCount(1);
 });
 
+test('a New Tab opened in the background goes to Chrome\'s own page, and the selected tab stays put', async ({ browser_: b, site }) => {
+  const [page] = await open(b, site, 'selected');
+  const app = await b.openApp();
+  await dispatch(app, { type: 'updateSettings', patch: { overrideNewTab: false } });
+  await page!.bringToFront();
+  const opened = b.context.waitForEvent('page');
+  const windowId = (await b.tileOf('selected')).windowId!;
+  await b.worker.evaluate((id) => chrome.tabs.create({ windowId: id, active: false }).then(() => {}), windowId);
+  const background = await opened;
+  await expect.poll(() => background.url()).toMatch(/^chrome:\/\/new-tab-page/);
+  expect(page!.url()).toBe(`${site}/selected`);
+  expect(app.url()).toBe(`${b.origin}/app.html`);
+});
+
 test('closing a tab removes its tile, closing many at once too', async ({ browser_: b, site }) => {
   const pages = await open(b, site, 'c1', 'c2', 'c3', 'c4', 'c5', 'c6');
   const app = await b.openApp();
