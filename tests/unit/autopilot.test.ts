@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isExempt, planAutopilot } from '../../src/core/autopilot';
+import { discountDowntime, isExempt, planAutopilot } from '../../src/core/autopilot';
 import { createInitialState, DEFAULT_VIEW } from '../../src/core/defaults';
 import type { AppState, Tab } from '../../src/core/types';
 
@@ -121,5 +121,33 @@ describe('planAutopilot', () => {
     const before = structuredClone(s);
     expect(planAutopilot(s, NOW)).toEqual({ sleepIds: ['p', 'r'], inactiveIds: ['q'] });
     expect(s).toEqual(before);
+  });
+});
+
+describe('discountDowntime', () => {
+  it('a gap of more than 5 minutes moves the last use of every tab forward by the gap', () => {
+    const s = world([mk('a', { lastActiveAt: NOW - DAY }), mk('b', { status: 'ghost', lastActiveAt: NOW - 3 * DAY }), mk('c', { status: 'inactive', lastActiveAt: NOW - 9 * DAY })]);
+    const before = structuredClone(s);
+    const later = NOW + 7 * DAY;
+    const r = discountDowntime(s, NOW, later);
+    expect(['a', 'b', 'c'].map((id) => later - r.tabs[id]!.lastActiveAt)).toEqual([DAY, 3 * DAY, 9 * DAY]);
+    expect(s).toEqual(before);
+  });
+
+  it.each([[5 * MIN], [MIN], [0], [-DAY]])('a gap of %i ms changes nothing', (gap) => {
+    const s = world([mk('a', { lastActiveAt: NOW - DAY })]);
+    expect(discountDowntime(s, NOW, NOW + gap)).toBe(s);
+  });
+
+  it('never puts a last use in the future', () => {
+    const s = world([mk('a', { lastActiveAt: NOW + DAY })]);
+    expect(discountDowntime(s, NOW, NOW + 2 * DAY).tabs.a!.lastActiveAt).toBe(NOW + 2 * DAY);
+  });
+
+  it('a tab restored after a 7-day absence does not go Inactive at the first tick', () => {
+    const s = world([mk('a', { lastActiveAt: NOW - 2 * DAY })]);
+    const later = NOW + 7 * DAY + MIN;
+    expect(planAutopilot(s, later).inactiveIds).toEqual(['a']); // as it was
+    expect(planAutopilot(discountDowntime(s, NOW, later), later).inactiveIds).toEqual([]);
   });
 });

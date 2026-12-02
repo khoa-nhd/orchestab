@@ -1,5 +1,5 @@
 import { apply, wasTakenIn } from '../core/apply';
-import { planAutopilot } from '../core/autopilot';
+import { discountDowntime, planAutopilot } from '../core/autopilot';
 import { isLive } from '../core/commands/lifecycle';
 import { createInitialState } from '../core/defaults';
 import { emptyMemory, mergeGroups, recordCreated, type SyncMemory, type SyncOp } from '../core/groupSync';
@@ -20,6 +20,7 @@ const SYNC_ROUNDS = 3;
 const MAX_NOTICES = 5;
 const REPEAT = 60 * 60_000;
 export const BEFORE_IMPORT = 'state.beforeImport'; // null once undone
+export const LAST_SEEN = 'clock.lastSeenAt'; // when the engine last looked at the clock: each tick, and each session start
 
 /** What the engine remembers for one browser session, in chrome.storage.session. */
 interface Session {
@@ -161,6 +162,7 @@ export class Engine {
   /** The autopilot's turn. */
   async tick(): Promise<void> {
     await this.runInBackground(async (job) => {
+      await this.keepTime(job);
       await this.settle(job);
       const { sleepIds, inactiveIds } = planAutopilot(job.state, Date.now());
       if (sleepIds.length > 0) await this.execute(job, { type: 'sleepTabs', tabIds: sleepIds }, undefined, true);
@@ -285,12 +287,22 @@ export class Engine {
   private async startSession(job: Job): Promise<void> {
     await delay(Math.max(0, this.born + DEBOUNCE - Date.now())); // by then browserStarted() has been called, if at all
     job.state = beginSession(job.state);
-    await this.saveState(job); // first: without it a tile could take a tab of this session for its own
+    await this.keepTime(job); // saves the state first: without it a tile could take a tab of this session for its own
     job.session.started = true;
     job.session.startupUntil = Date.now() + STARTUP;
     job.session.sleepRestored ||= this.browserStart;
     await this.commit(job);
     await this.settle(job);
+  }
+
+  /** Idle time counts only while the browser runs: a long gap since the engine last looked is not use. */
+  private async keepTime(job: Job): Promise<void> {
+    const now = Date.now();
+    const { [LAST_SEEN]: last } = await this.storage.local.get(LAST_SEEN);
+    if (typeof last === 'number') job.state = discountDowntime(job.state, last, now);
+    // Together, so that a gap is never taken off twice.
+    await this.storage.local.set(job.state === job.savedState ? { [LAST_SEEN]: now } : { state: job.state, [LAST_SEEN]: now });
+    job.savedState = job.state;
   }
 
   private async saveState(job: Job): Promise<void> {

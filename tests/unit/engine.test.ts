@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createInitialState } from '../../src/core/defaults';
 import type { AppState, Command, Settings, Tab } from '../../src/core/types';
-import { Engine } from '../../src/extension/engine';
+import { Engine, LAST_SEEN } from '../../src/extension/engine';
 import { APP, FakeApi, FakeStorage, mortal, NEWTAB, ORIGIN } from './fakeApi';
 import { checkInvariants } from './invariants';
 
@@ -164,7 +164,7 @@ describe('stored state', () => {
     expect(w.tiles()).toHaveLength(1);
     expect(w.notices()).toHaveLength(1);
     await w.engine.reconcile();
-    expect(Object.keys(w.storage.local.data)).toHaveLength(2); // one copy only
+    expect(Object.keys(w.storage.local.data).filter((k) => k.startsWith('state.corrupt.'))).toHaveLength(1); // one copy only
   });
 
   it('never overwrites corrupt state without that copy', async () => {
@@ -1041,6 +1041,42 @@ describe('autopilot', () => {
     expect(w.notices()).toEqual([]);
   });
 
+  it('a tab restored after a 7-day absence does not go Inactive at the first tick', async () => {
+    const DAY = 24 * 60 * MINUTE;
+    const storage = new FakeStorage();
+    storage.local.data[LAST_SEEN] = Date.now() - 7 * DAY; // the browser's last minute
+    const s = withTiles(initial(), { id: 'a', lastActiveAt: Date.now() - 9 * DAY }); // used 2 days before that
+    const w = world((api) => { api.add(1, { url: 'https://a.test/' }); api.add(1, { active: true }); }, s, storage);
+    w.engine.browserStarted();
+    await w.engine.reconcile();
+    const real = Date.now;
+    vi.spyOn(Date, 'now').mockImplementation(() => real() + 2 * MINUTE); // past the startup minute
+    await w.engine.tick();
+    expect(w.state().tabs.a!.status).toBe('asleep');
+    expect(Date.now() - w.state().tabs.a!.lastActiveAt).toBeLessThan(2 * DAY + 5 * MINUTE);
+  });
+
+  it('idle time stops while no tick comes for more than 5 minutes, and counts on minute by minute', async () => {
+    const s = withTiles(initial(), live('a', 1, old(20)));
+    const w = await started((api) => { api.add(1, { chromeTabId: 1, url: 'https://a.test/' }); api.add(1, { active: true }); }, s);
+    const real = Date.now;
+    let offset = 2 * MINUTE;
+    vi.spyOn(Date, 'now').mockImplementation(() => real() + offset);
+    await w.engine.tick();
+    offset += 20 * MINUTE; // the computer slept
+    await w.engine.tick();
+    expect(w.state().tabs.a!.status).toBe('open'); // 22 minutes of use, not 42
+    offset += 4 * MINUTE;
+    await w.engine.tick();
+    expect(w.state().tabs.a!.status).toBe('open'); // 26
+    offset += 9 * MINUTE; // away again
+    await w.engine.tick();
+    expect(w.state().tabs.a!.status).toBe('open'); // still 26
+    offset += 4 * MINUTE;
+    await w.engine.tick();
+    expect(w.state().tabs.a!.status).toBe('asleep'); // 30
+  });
+
   it('shows the same failure only once, and keeps the last five notices', async () => {
     const w = await idle(1);
     w.api.before.discardTab = () => { throw new Error('no'); };
@@ -1052,8 +1088,10 @@ describe('autopilot', () => {
     for (let i = 0; i < 7; i++) w.api.add(1, { chromeTabId: 50 + i, title: `Idle ${i}` });
     await w.engine.reconcile();
     const real = vi.mocked(Date.now).getMockImplementation()!;
-    vi.mocked(Date.now).mockImplementation(() => real() + 35 * MINUTE);
-    await w.engine.tick();
+    for (let minutes = 4; minutes <= 36; minutes += 4) { // ticking all the while: idle time counts only then
+      vi.mocked(Date.now).mockImplementation(() => real() + minutes * MINUTE);
+      await w.engine.tick();
+    }
     expect(w.notices()).toHaveLength(5);
   });
 });

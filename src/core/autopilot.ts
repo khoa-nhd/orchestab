@@ -3,6 +3,8 @@ import type { AppState, Id, Tab } from './types';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
+/** Longer than this between two looks at the clock, and the browser was not running (or the computer slept). */
+const DOWNTIME = 5 * MINUTE;
 
 function hostOf(url: string): string | undefined {
   try {
@@ -63,4 +65,16 @@ export function planAutopilot(state: AppState, now: number): { sleepIds: Id[]; i
     else if (settings.sleepEnabled && tab.status === 'open' && idle >= settings.sleepAfterMinutes * MINUTE) sleepIds.push(tab.id);
   }
   return { sleepIds, inactiveIds };
+}
+
+/**
+ * Idle time counts only while the browser runs: after a gap of more than 5 minutes since `lastSeenAt`, every tab's last
+ * use moves forward by the gap. No change returns the identical state.
+ */
+export function discountDowntime(state: AppState, lastSeenAt: number, now: number): AppState {
+  const gap = now - lastSeenAt;
+  if (gap <= DOWNTIME) return state;
+  const tabs = Object.fromEntries(Object.entries(state.tabs)
+    .map(([id, t]) => [id, { ...t, lastActiveAt: Math.min(now, t.lastActiveAt + gap) }]));
+  return { ...state, tabs };
 }
