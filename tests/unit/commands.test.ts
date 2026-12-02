@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { apply } from '../../src/core/apply';
 import { createInitialState, DEFAULT_VIEW } from '../../src/core/defaults';
+import { HIDDEN_PAGE } from '../../src/core/schema';
 import type { AppState, Command, Group, Tab, Widget } from '../../src/core/types';
 import { checkInvariants } from './invariants';
 
@@ -309,6 +310,20 @@ describe('links', () => {
     const s = base();
     expect(run(s, { type: 'addLinks', widgetId: 'L1', index: 0, links: [{ url: 'javascript:1', title: '' }] })).toBe(s);
     expect(run(s, { type: 'addLinks', widgetId: 'N1', index: 0, links: [{ url: 'https://a.test/', title: '' }] })).toBe(s);
+  });
+
+  it('addLinks leaves out blank, New Tab and extension pages, and says so', () => {
+    const r = apply(base(), {
+      type: 'addLinks', widgetId: 'L1', index: 0,
+      links: [{ url: 'about:blank', title: '' }, { url: 'https://new.test/', title: 'New' }, { url: 'chrome://new-tab-page/', title: '' }],
+    }, ctx);
+    expect(links(r.state).map((l) => l.url)).toEqual(['https://new.test/', 'https://one.test/', 'https://two.test/']);
+    expect(r.effects).toEqual([{ type: 'notice', message: HIDDEN_PAGE }]);
+    const s = base();
+    const none = apply(s, { type: 'addLinks', widgetId: 'L1', index: 0, links: [{ url: 'chrome-extension://abc/newtab.html', title: '' }] }, ctx);
+    expect(none.state).toBe(s);
+    expect(none.effects).toEqual([{ type: 'notice', message: HIDDEN_PAGE }]);
+    expect(apply(s, { type: 'addLinks', widgetId: 'L1', index: 0, links: [{ url: 'https://ok.test/', title: '' }] }, ctx).effects).toEqual([]);
   });
 
   it('pinTabs uses the first links widget, or creates one titled "Links" on the frequent board', () => {

@@ -11,6 +11,20 @@ export function isAllowedUrl(url: string): boolean {
   }
 }
 
+export const HIDDEN_PAGE = "Blank, New Tab and extension pages can't be added";
+
+/** Pages that never get a tile, so they are not opened or kept from here either: blank, New Tab and extension pages. */
+export function isHiddenPage(url: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(url.trim().toLowerCase()); // the host of a chrome: address keeps its case
+  } catch {
+    return false;
+  }
+  return u.href === 'about:blank' || u.protocol === 'chrome-extension:'
+    || (u.protocol === 'chrome:' && (u.hostname === 'newtab' || u.hostname === 'new-tab-page'));
+}
+
 const id = z.string().min(1);
 export const groupColorSchema = z.enum(['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange']);
 export const viewSchema = z.object({

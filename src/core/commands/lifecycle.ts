@@ -1,5 +1,5 @@
 import { DEFAULT_VIEW } from '../defaults';
-import { isAllowedUrl } from '../schema';
+import { HIDDEN_PAGE, isAllowedUrl, isHiddenPage } from '../schema';
 import type { AppState, Command, Ctx, Effect, Group, Id, Tab, UndoEntry, Workspace } from '../types';
 import { addPanel, clampIndex, panelAllowedOn, removePanel } from './board';
 import { createGroup } from './groups';
@@ -118,6 +118,10 @@ export function openTab(s: AppState, c: Cmd<'openTab'>, ctx: Ctx, effects: Effec
 export function openUrl(s: AppState, c: Cmd<'openUrl'>, ctx: Ctx, effects: Effect[]): boolean {
   if (!isAllowedUrl(c.url)) {
     effects.push({ type: 'notice', message: "That address can't be opened" });
+    return false;
+  }
+  if (isHiddenPage(c.url)) {
+    effects.push({ type: 'notice', message: HIDDEN_PAGE });
     return false;
   }
   const group = (c.groupId !== undefined && s.groups[c.groupId]) || s.groups[s.workspaces[s.activeWorkspaceId]!.ungroupedId]!;

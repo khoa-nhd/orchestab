@@ -30,7 +30,7 @@ function mutate(state: AppState, command: Command, ctx: Ctx, effects: Effect[]):
     case 'createWidget': return createWidget(s, command, ctx);
     case 'updateWidget': return updateWidget(s, command);
     case 'deleteWidget': return deleteWidget(s, command);
-    case 'addLinks': return addLinks(s, command, ctx);
+    case 'addLinks': return addLinks(s, command, ctx, effects);
     case 'pinTabs': return pinTabs(s, command, ctx);
     case 'moveLink': return moveLink(s, command);
     case 'deleteLink': return deleteLink(s, command);

@@ -1,6 +1,6 @@
 import { DEFAULT_VIEW } from '../defaults';
-import { isAllowedUrl, widgetSchema } from '../schema';
-import type { AppState, Command, Ctx, Id, Link, Widget } from '../types';
+import { HIDDEN_PAGE, isAllowedUrl, isHiddenPage, widgetSchema } from '../schema';
+import type { AppState, Command, Ctx, Effect, Id, Link, Widget } from '../types';
 import { addPanel, clampIndex, panelAllowedOn, removePanel, sameValue } from './board';
 
 type Cmd<T extends Command['type']> = Extract<Command, { type: T }>;
@@ -71,10 +71,12 @@ export function deleteWidget(s: AppState, c: Cmd<'deleteWidget'>): boolean {
   return true;
 }
 
-export function addLinks(s: AppState, c: Cmd<'addLinks'>, ctx: Ctx): boolean {
+export function addLinks(s: AppState, c: Cmd<'addLinks'>, ctx: Ctx, effects: Effect[]): boolean {
   const w = linksWidget(s, c.widgetId);
   if (!w) return false;
-  const links = makeLinks(ctx, c.links);
+  const all = makeLinks(ctx, c.links);
+  const links = all.filter((l) => !isHiddenPage(l.url));
+  if (links.length < all.length) effects.push({ type: 'notice', message: HIDDEN_PAGE });
   if (links.length === 0) return false;
   w.links.splice(clampIndex(c.index, w.links.length), 0, ...links);
   return true;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { apply } from '../../src/core/apply';
 import { createInitialState, DEFAULT_VIEW } from '../../src/core/defaults';
-import { parseBackup, serializeBackup } from '../../src/core/schema';
+import { HIDDEN_PAGE, parseBackup, serializeBackup } from '../../src/core/schema';
 import type { AppState, Command, Ctx, Effect, Group, Result, Tab, Workspace } from '../../src/core/types';
 import { checkInvariants } from './invariants';
 
@@ -239,6 +239,21 @@ describe('openUrl', () => {
       expect(r.state).toBe(s);
       expect(r.effects).toEqual([{ type: 'notice', message: "That address can't be opened" }]);
     }
+  });
+});
+
+describe('openUrl of a page that never has a tile', () => {
+  it('refuses blank, New Tab and extension pages with a notice', () => {
+    for (const url of [
+      'about:blank', 'ABOUT:BLANK', 'chrome://newtab', 'chrome://newtab/', 'CHROME://NEWTAB/', 'chrome://new-tab-page/',
+      'chrome-extension://abcdefghijklmnopabcdefghijklmnop/app.html',
+    ]) {
+      const s = base();
+      const r = run(s, { type: 'openUrl', url }, app);
+      expect(r.state).toBe(s);
+      expect(r.effects).toEqual([{ type: 'notice', message: HIDDEN_PAGE }]);
+    }
+    expect(run(base(), { type: 'openUrl', url: 'chrome://settings/' }, app).effects).toMatchObject([{ type: 'create' }]);
   });
 });
 
