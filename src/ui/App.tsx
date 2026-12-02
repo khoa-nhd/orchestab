@@ -16,6 +16,8 @@ import './dnd/dnd.css';
 import './widgets.css';
 import './drawer.css';
 import { Palette } from './Palette';
+import { Settings } from './Settings';
+import './settings.css';
 import { ToastProvider, useToast } from './Toasts';
 import { TopBar } from './TopBar';
 import { Undo } from './Undo';
@@ -23,6 +25,7 @@ import { HostContext, useAppState, useHost } from './useHost';
 import { useTheme } from './useTheme';
 import { UiProvider } from './useUi';
 import { DraftProvider } from './widgets/Drafts';
+import { Wallpaper } from './Wallpaper';
 
 export function App({ host }: { host: Host }) {
   const shown = useMemo(() => optimistic(host), [host]);
@@ -53,6 +56,7 @@ function Shell() {
   useEffect(() => host.onNotice?.(toast), [host, toast]);
   return (
     <>
+      <Wallpaper wallpaper={settings.wallpaper} />
       <TopBar />
       <Marquee>
         <Frequent workspaceId={activeWorkspaceId} />
@@ -60,6 +64,7 @@ function Shell() {
         <InactiveDrawer key={`inactive:${activeWorkspaceId}`} workspaceId={activeWorkspaceId} />
       </Marquee>
       <Palette />
+      <Settings />
       <Undo />
     </>
   );

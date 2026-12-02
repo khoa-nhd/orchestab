@@ -16,6 +16,8 @@ export interface FakeHost extends Host {
   /** Delivers a notice from the background. */
   notify(message: string): void;
   faviconUrl: ReturnType<typeof vi.fn<(url: string, size: number) => string>>;
+  /** What an import replaced, as the engine keeps it; null once undone. */
+  beforeImport: AppState | null;
 }
 
 /** Records the commands and applies them. */
@@ -23,6 +25,11 @@ export function fakeHost(initial: AppState): FakeHost {
   let state = structuredClone(initial);
   const listeners = new Set<() => void>();
   const noticeListeners = new Set<(message: string) => void>();
+  const undoableListeners = new Set<(undoable: boolean) => void>();
+  const keep = (previous: AppState | null) => {
+    host.beforeImport = previous;
+    for (const listener of [...undoableListeners]) listener(previous !== null);
+  };
   const write = (next: AppState) => {
     state = structuredClone(next);
     for (const listener of [...listeners]) listener();
@@ -34,6 +41,18 @@ export function fakeHost(initial: AppState): FakeHost {
     currentWindowId: 1,
     sent: [],
     answer: [],
+    beforeImport: null,
+    onImportUndoable: (listener) => {
+      undoableListeners.add(listener);
+      listener(host.beforeImport !== null);
+      return () => { undoableListeners.delete(listener); };
+    },
+    undoImport: async () => {
+      if (!host.beforeImport) return { notices: ['There is no import to undo'], refused: true };
+      write(host.beforeImport);
+      keep(null);
+      return { notices: [] };
+    },
     getState: () => state,
     subscribe: (listener) => {
       listeners.add(listener);
@@ -47,6 +66,7 @@ export function fakeHost(initial: AppState): FakeHost {
       host.sent.push(command);
       const before = state;
       const result = apply(state, command, ctx());
+      if (command.type === 'replaceState') keep(before);
       if (result.state !== state) write(result.state);
       return wasTakenIn(before, result.state, command) ? { notices: host.answer } : { notices: host.answer, refused: true };
     },

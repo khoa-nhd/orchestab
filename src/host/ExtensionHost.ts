@@ -3,6 +3,7 @@ import type { Answer, AppState, Command } from '../core/types';
 import type { Host } from './Host';
 
 const NOTICES_SEEN = 'noticesSeenAt'; // in localStorage, which all pages of the extension share
+const BEFORE_IMPORT = 'state.beforeImport'; // written by the engine; null once undone
 
 /** The page's view of the engine in the service worker, which alone writes the state. */
 export class ExtensionHost implements Host {
@@ -77,6 +78,29 @@ export class ExtensionHost implements Host {
       chrome.storage.session.onChanged.removeListener(changed);
       document.removeEventListener('visibilitychange', visible);
     };
+  }
+
+  onImportUndoable(listener: (undoable: boolean) => void): () => void {
+    let live = true;
+    const changed = (changes: Record<string, chrome.storage.StorageChange>) => {
+      if (live && changes[BEFORE_IMPORT]) listener(changes[BEFORE_IMPORT].newValue != null);
+    };
+    chrome.storage.local.onChanged.addListener(changed);
+    void chrome.storage.local.get(BEFORE_IMPORT).then((found) => { if (live) listener(found[BEFORE_IMPORT] != null); });
+    return () => {
+      live = false;
+      chrome.storage.local.onChanged.removeListener(changed);
+    };
+  }
+
+  async undoImport(): Promise<Answer> {
+    try {
+      const answer = await chrome.runtime.sendMessage({ type: 'undoImport' }) as Answer | undefined;
+      if (answer && Array.isArray(answer.notices)) return answer;
+      return { notices: ['That did not work. Please try again.'], refused: true };
+    } catch {
+      return { notices: ['Orchestab was updated. Reload this page.'], refused: true };
+    }
   }
 
   faviconUrl(url: string, size: number): string {

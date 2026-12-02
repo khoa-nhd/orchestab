@@ -1,0 +1,317 @@
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { serializeBackup } from '../../src/core/schema';
+import type { AppState } from '../../src/core/types';
+import { addGroup, addLinks, addTab, addWorkspace, baseState } from './fakeHost';
+import { renderApp } from './render';
+
+const memory = vi.hoisted(() => ({ blob: null as Blob | null, listeners: new Set<() => void>() }));
+vi.mock('../../src/host/wallpaperStore', () => {
+  const tell = () => { for (const l of [...memory.listeners]) l(); };
+  return {
+    wallpaperStore: {
+      get: async () => memory.blob,
+      set: async (b: Blob) => { memory.blob = b; tell(); },
+      clear: async () => { memory.blob = null; tell(); },
+      subscribe: (l: () => void) => { memory.listeners.add(l); return () => { memory.listeners.delete(l); }; },
+    },
+  };
+});
+
+/** prefers-color-scheme, which the test can change. */
+const scheme = { dark: false, listeners: new Set<() => void>() };
+function setDark(dark: boolean) {
+  scheme.dark = dark;
+  for (const l of [...scheme.listeners]) l();
+}
+
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0];
+const png = (name = 'a.png', type = 'image/png') => new File([new Uint8Array(PNG)], name, { type });
+
+beforeEach(() => {
+  memory.blob = null;
+  memory.listeners.clear();
+  scheme.dark = false;
+  scheme.listeners.clear();
+  window.matchMedia = vi.fn((query: string) => ({
+    get matches() { return query.includes('dark') && scheme.dark; },
+    media: query,
+    addEventListener: (_: string, l: () => void) => scheme.listeners.add(l),
+    removeEventListener: (_: string, l: () => void) => scheme.listeners.delete(l),
+  })) as unknown as typeof window.matchMedia;
+  let urls = 0;
+  URL.createObjectURL = vi.fn(() => `blob:wallpaper-${++urls}`);
+  URL.revokeObjectURL = vi.fn();
+  globalThis.createImageBitmap = vi.fn(async () => ({ close: () => {} })) as unknown as typeof createImageBitmap;
+});
+
+async function openSettings(state: AppState = baseState(), setUp?: Parameters<typeof renderApp>[1]) {
+  const app = renderApp(state, setUp);
+  await app.user.click(screen.getByRole('button', { name: 'Settings' }));
+  const dialog = screen.getByRole('dialog', { name: 'Settings' });
+  return { ...app, dialog, inDialog: within(dialog) };
+}
+
+const settingsSent = (sent: { type: string }[]) => sent.filter((c) => c.type === 'updateSettings');
+const variable = (name: string) => document.documentElement.style.getPropertyValue(name);
+
+describe('settings', () => {
+  it('opens as a dialog that keeps the focus, closes on Escape and gives the focus back', async () => {
+    const { user, dialog, inDialog } = await openSettings();
+    expect(dialog.getAttribute('aria-modal')).toBe('true');
+    expect(inDialog.getAllByRole('heading').map((h) => h.textContent))
+      .toEqual(['Settings', 'Appearance', 'Tabs & memory', 'Chrome', 'Backup', 'About']);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await user.tab({ shift: true });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' }));
+  });
+
+  it('changes both delays, and disables sleep and Inactive independently', async () => {
+    const { user, host, inDialog } = await openSettings();
+    const minutes = inDialog.getByRole<HTMLInputElement>('textbox', { name: 'Sleep after (minutes)' });
+    const days = inDialog.getByRole<HTMLInputElement>('textbox', { name: 'Move to Inactive after (days)' });
+    expect(minutes.value).toBe('30');
+    expect(days.value).toBe('7');
+
+    await user.clear(minutes);
+    await user.type(minutes, '45{Enter}');
+    await user.clear(days);
+    await user.type(days, '10');
+    await user.tab();
+    expect(host.getState().settings).toMatchObject({ sleepAfterMinutes: 45, inactiveAfterDays: 10 });
+
+    await user.clear(minutes);
+    await user.type(minutes, '0{Enter}');
+    expect(inDialog.getByText('Enter a whole number from 1 to 1440')).toBeTruthy();
+    expect(minutes.value).toBe('45');
+    await user.clear(days);
+    await user.type(days, '400');
+    await user.tab();
+    expect(inDialog.getByText('Enter a whole number from 1 to 365')).toBeTruthy();
+    expect(days.value).toBe('10');
+    expect(settingsSent(host.sent)).toHaveLength(2);
+
+    await user.click(inDialog.getByRole('switch', { name: 'Put idle tabs to sleep' }));
+    expect(host.getState().settings).toMatchObject({ sleepEnabled: false, inactiveEnabled: true });
+    expect((minutes as HTMLInputElement).disabled).toBe(true);
+    expect((days as HTMLInputElement).disabled).toBe(false);
+    await user.click(inDialog.getByRole('switch', { name: 'Move idle tabs to Inactive' }));
+    expect(host.getState().settings).toMatchObject({ sleepEnabled: false, inactiveEnabled: false });
+    expect((days as HTMLInputElement).disabled).toBe(true);
+    await user.click(inDialog.getByRole('switch', { name: 'Put idle tabs to sleep' }));
+    expect(host.getState().settings).toMatchObject({ sleepEnabled: true, inactiveEnabled: false, sleepAfterMinutes: 45 });
+  });
+
+  it('edits exempt domains, storing "https://www.GitHub.com/x" as "github.com"', async () => {
+    const { user, host, inDialog } = await openSettings();
+    const field = inDialog.getByRole<HTMLInputElement>('textbox', { name: 'Never sleep on' });
+    await user.type(field, 'https://www.GitHub.com/x{Enter}');
+    expect(host.getState().settings.neverSleepDomains).toEqual(['github.com']);
+    expect(field.value).toBe('');
+    expect(inDialog.getByRole('listitem').textContent).toContain('github.com');
+
+    await user.type(field, 'GITHUB.com{Enter}');
+    expect(host.getState().settings.neverSleepDomains).toEqual(['github.com']);
+    expect(settingsSent(host.sent)).toHaveLength(1);
+
+    await user.type(field, 'not a domain{Enter}');
+    expect(inDialog.getByText('Enter a domain like example.com')).toBeTruthy();
+    expect(field.value).toBe('not a domain');
+    await user.clear(field);
+    await user.type(field, 'docs.google.com');
+    await user.click(inDialog.getByRole('button', { name: 'Add domain' }));
+    expect(host.getState().settings.neverSleepDomains).toEqual(['github.com', 'docs.google.com']);
+
+    await user.click(inDialog.getByRole('button', { name: 'Remove github.com' }));
+    expect(host.getState().settings.neverSleepDomains).toEqual(['docs.google.com']);
+  });
+
+  it('hides sleep, sync, pinned tab and New Tab settings when capabilities lack them', async () => {
+    const { inDialog } = await openSettings(baseState(), (host) => {
+      host.capabilities = { sleep: false, liveTabs: false, chromeGroups: false, newTabOverride: false };
+    });
+    expect(inDialog.queryByRole('switch', { name: 'Put idle tabs to sleep' })).toBeNull();
+    expect(inDialog.queryByRole('textbox', { name: 'Sleep after (minutes)' })).toBeNull();
+    expect(inDialog.queryByRole('switch', { name: 'Sync Chrome tab groups' })).toBeNull();
+    expect(inDialog.queryByRole('switch', { name: 'Pinned Orchestab tab' })).toBeNull();
+    expect(inDialog.queryByRole('switch', { name: 'Open Orchestab in new tabs' })).toBeNull();
+    expect(inDialog.queryByRole('heading', { name: 'Chrome' })).toBeNull();
+    expect((inDialog.getByRole('switch', { name: 'Move idle tabs to Inactive' }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('shows and changes the Chrome settings when the host has them', async () => {
+    const { user, host, inDialog } = await openSettings();
+    for (const [name, key] of [
+      ['Sync Chrome tab groups', 'syncChromeGroups'], ['Pinned Orchestab tab', 'pinAppTab'], ['Open Orchestab in new tabs', 'overrideNewTab'],
+    ] as const) {
+      expect((inDialog.getByRole('switch', { name }) as HTMLInputElement).checked).toBe(true);
+      await user.click(inDialog.getByRole('switch', { name }));
+      expect(host.getState().settings[key]).toBe(false);
+    }
+  });
+
+  it('system theme follows prefers-color-scheme changes live', async () => {
+    const state = baseState();
+    state.settings.accent = '#1d1e6b'; // navy: fine on light, too dark on dark
+    const { user, inDialog } = await openSettings(state);
+    const root = document.documentElement;
+    expect(root.dataset.theme).toBe('system');
+    expect(root.dataset.scheme).toBe('light');
+    expect(variable('--accent-ring')).toBe('#1d1e6b');
+    act(() => setDark(true));
+    expect(root.dataset.scheme).toBe('dark');
+    expect(variable('--accent-ring')).not.toBe('#1d1e6b');
+    act(() => setDark(false));
+    expect(root.dataset.scheme).toBe('light');
+    expect(variable('--accent-ring')).toBe('#1d1e6b');
+
+    await user.click(inDialog.getByRole('radio', { name: 'Dark' }));
+    expect(root.dataset.theme).toBe('dark');
+    expect(root.dataset.scheme).toBe('dark');
+    act(() => setDark(false));
+    expect(root.dataset.scheme).toBe('dark');
+    expect(JSON.parse(localStorage.getItem('orchestab.look')!)).toMatchObject({ theme: 'dark' });
+  });
+
+  it('an accent with contrast under 4.5:1 gets black or white text, whichever is higher', async () => {
+    const { user, host, inDialog } = await openSettings();
+    const custom = inDialog.getByLabelText('Custom accent');
+    fireEvent.change(custom, { target: { value: '#ffd60a' } }); // yellow: white text would have 1.5:1
+    expect(host.getState().settings.accent).toBe('#ffd60a');
+    expect(variable('--on-accent')).toBe('#000000');
+    fireEvent.change(custom, { target: { value: '#3a0ca3' } }); // deep violet: black text would have 2.4:1
+    expect(variable('--on-accent')).toBe('#ffffff');
+    await user.click(inDialog.getByRole('radio', { name: 'Indigo' }));
+    expect(host.getState().settings.accent).toBe('#7c8cff');
+    expect((inDialog.getByRole('radio', { name: 'Indigo' }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('changes the columns and the clock at once', async () => {
+    const { user, host, inDialog } = await openSettings();
+    await user.click(inDialog.getByRole('radio', { name: '6 columns' }));
+    expect(host.getState().settings.columns).toBe(6);
+    expect(host.getState().workspaces.w1!.boards.tabs).toHaveLength(6);
+    await user.click(inDialog.getByRole('radio', { name: '12-hour' }));
+    expect(host.getState().settings.clock).toBe('12h');
+    expect(document.querySelector('time.clock')).not.toBeNull();
+  });
+
+  it('refuses a wallpaper over 20 MB or a non-image, keeping the current one', async () => {
+    const current = png('current.png');
+    memory.blob = current;
+    const state = baseState();
+    state.settings.wallpaper = { kind: 'image' };
+    const { host, inDialog } = await openSettings(state);
+    const input = inDialog.getByLabelText('Wallpaper picture');
+    const choose = async (file: File, message: string) => {
+      fireEvent.change(input, { target: { files: [file] } });
+      await waitFor(() => expect(inDialog.getByRole('alert').textContent).toBe(message));
+    };
+    const NOT_A_PICTURE = 'Choose a PNG, JPEG, WebP, AVIF or GIF picture';
+
+    await choose(new File(['hello'], 'notes.txt', { type: 'text/plain' }), NOT_A_PICTURE);
+    const big = new File([new Uint8Array(PNG), new Uint8Array(20 * 1024 * 1024)], 'big.png', { type: 'image/png' });
+    await choose(big, 'The picture is larger than 20 MB');
+    await choose(new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], 'a.svg', { type: 'image/svg+xml' }), NOT_A_PICTURE);
+    vi.mocked(createImageBitmap).mockRejectedValueOnce(new Error('broken'));
+    await choose(png('broken.png'), 'That picture could not be read');
+    await choose(new File(['not a png at all'], 'fake.png', { type: 'image/png' }), NOT_A_PICTURE); // the name and type lie
+
+    expect(memory.blob).toBe(current);
+    expect(host.getState().settings.wallpaper).toEqual({ kind: 'image' });
+    expect(settingsSent(host.sent)).toEqual([]);
+
+    const next = png('next.png');
+    fireEvent.change(input, { target: { files: [next] } });
+    await waitFor(() => expect(memory.blob).toBe(next));
+    expect(inDialog.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows an image wallpaper behind a dimming veil, revoking the old address when it changes', async () => {
+    memory.blob = png();
+    const state = baseState();
+    state.settings.wallpaper = { kind: 'image' };
+    const { host, change } = await openSettings(state);
+    const layer = () => document.querySelector<HTMLElement>('.wallpaper');
+    await waitFor(() => expect(layer()?.style.backgroundImage).toBe('url("blob:wallpaper-1")'));
+    expect(document.documentElement.dataset.wallpaper).toBe('image');
+    await act(async () => { memory.blob = png('b.png'); for (const l of [...memory.listeners]) l(); });
+    await waitFor(() => expect(layer()?.style.backgroundImage).toBe('url("blob:wallpaper-2")'));
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:wallpaper-1');
+    change((s) => { s.settings.wallpaper = { kind: 'color', color: '#203040' }; });
+    expect(layer()?.style.backgroundColor).toBe('rgb(32, 48, 64)');
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:wallpaper-2');
+    change((s) => { s.settings.wallpaper = { kind: 'none' }; });
+    expect(layer()).toBeNull();
+    expect(document.documentElement.dataset.wallpaper).toBeUndefined();
+    expect(host.sent).toEqual([]);
+  });
+
+  it('importing shows the counts and asks before replacing; a bad file shows the error and changes nothing', async () => {
+    const backup = baseState();
+    addWorkspace(backup, 'w2', 'Second');
+    addGroup(backup, 'g1', { title: 'Work' });
+    addTab(backup, 'g1', 'a');
+    addTab(backup, 'g1', 'b');
+    addTab(backup, 'u1', 'c', { status: 'inactive', origin: { groupId: 'u1', title: 'Ungrouped', color: 'grey', kind: 'ungrouped', index: 0 } });
+    backup.groups.u1!.tabIds = [];
+    backup.workspaces.w1!.inactiveTabIds = ['c'];
+    addLinks(backup, 'l1', ['x']);
+    const current = baseState();
+    addGroup(current, 'mine', { title: 'Mine' });
+    const { user, host, inDialog } = await openSettings(current);
+    const input = inDialog.getByLabelText('Backup file');
+    const pick = (text: string) => fireEvent.change(input, { target: { files: [new File([text], 'b.json', { type: 'application/json' })] } });
+
+    pick('{ not json');
+    expect((await inDialog.findByRole('alert')).textContent).toContain('The backup file could not be read.');
+    pick(JSON.stringify({ app: 'other', state: backup }));
+    await waitFor(() => expect(inDialog.getByRole('alert').textContent).toContain('This is not an Orchestab backup file.'));
+    expect(host.sent.filter((c) => c.type === 'replaceState')).toEqual([]);
+    expect(host.getState()).toEqual(current);
+
+    pick(serializeBackup(backup, `data:image/png;base64,${btoa(String.fromCharCode(...PNG))}`));
+    const ask = await inDialog.findByText(/^This backup has/);
+    expect(ask.textContent).toContain('This backup has 2 workspaces, 1 group, 2 tabs, 1 in Inactive and 1 widget. It replaces everything here.');
+    expect(inDialog.queryByRole('alert')).toBeNull();
+    await user.click(inDialog.getByRole('button', { name: 'Cancel' }));
+    expect(inDialog.queryByText(/^This backup has/)).toBeNull();
+    expect(host.getState()).toEqual(current);
+    expect(memory.blob).toBeNull();
+
+    pick(serializeBackup(backup, `data:image/png;base64,${btoa(String.fromCharCode(...PNG))}`));
+    await user.click(await inDialog.findByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(memory.blob).not.toBeNull());
+    expect(host.sent.filter((c) => c.type === 'replaceState')).toHaveLength(1);
+    expect(Object.values(host.getState().groups).map((g) => g.title)).toContain('Work');
+    expect(host.getState().workspaceOrder).toEqual(['w1', 'w2']);
+    expect([...new Uint8Array(await memory.blob!.arrayBuffer())]).toEqual(PNG);
+
+    await user.click(inDialog.getByRole('button', { name: 'Undo import' }));
+    expect(host.getState()).toEqual(current);
+    expect(inDialog.queryByRole('button', { name: 'Undo import' })).toBeNull();
+  });
+
+  it('sets no wallpaper when the import is refused', async () => {
+    const { host, inDialog, user } = await openSettings(baseState(), (h) => { h.answer = ['Backup has a dangling reference: x']; });
+    const dispatch = host.dispatch;
+    host.dispatch = async (command) => (command.type === 'replaceState' ? { notices: host.answer, refused: true } : dispatch(command));
+    fireEvent.change(inDialog.getByLabelText('Backup file'), {
+      target: { files: [new File([serializeBackup(baseState(), `data:image/png;base64,${btoa(String.fromCharCode(...PNG))}`)], 'b.json')] },
+    });
+    await user.click(await inDialog.findByRole('button', { name: 'Replace' }));
+    expect(await screen.findByText('Backup has a dangling reference: x')).toBeTruthy();
+    expect(memory.blob).toBeNull();
+  });
+
+  it('tells the version and the shortcuts, and opens the shortcut page through the engine', async () => {
+    const { user, host, inDialog } = await openSettings();
+    expect(inDialog.getByText(/^Version \d+\.\d+\.\d+$/)).toBeTruthy();
+    expect(inDialog.getByText('chrome://extensions/shortcuts')).toBeTruthy();
+    await user.click(inDialog.getByRole('button', { name: 'Open shortcut settings' }));
+    expect(host.sent.at(-1)).toEqual({ type: 'openUrl', url: 'chrome://extensions/shortcuts' });
+  });
+});

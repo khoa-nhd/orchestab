@@ -46,6 +46,8 @@ export function optimistic(host: Host): OptimisticHost {
     },
     faviconUrl: (url, size) => host.faviconUrl(url, size),
     onNotice: (listener) => host.onNotice?.(listener) ?? (() => {}),
+    ...(host.onImportUndoable ? { onImportUndoable: (listener: (undoable: boolean) => void) => host.onImportUndoable!(listener) } : {}),
+    ...(host.undoImport ? { undoImport: () => host.undoImport!() } : {}),
     getState,
     subscribe: (listener) => {
       listeners.add(listener);
