@@ -75,7 +75,11 @@ test('mouse: move a tile between groups, to empty space, and to a workspace tab;
   await dragTo(app, tile(app, 'one'), app.getByRole('button', { name: 'Side' }));
   await expect(tilesIn(app, 'Right')).toHaveText(['three']);
   expect(await b.worker.evaluate(() => chrome.tabs.query({ active: true }).then((t) => t.some((x) => x.title === 'one')))).toBe(false); // no click
-  await app.getByRole('button', { name: 'Side' }).click();
+  // The drop re-renders the workspace tabs; a click that lands in that moment is lost, so it is repeated until it counts.
+  await expect(async () => {
+    await app.getByRole('button', { name: 'Side' }).click();
+    expect((await b.state())!.activeWorkspaceId).not.toBe(main);
+  }).toPass();
   await expect(tilesIn(app, 'Ungrouped')).toHaveText(['one']);
   await app.getByRole('button', { name: 'Main' }).click();
 
