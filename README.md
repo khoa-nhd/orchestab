@@ -168,7 +168,7 @@ Checked by hand in real Chrome: **not yet checked by a person.** Each line says 
   as usual, not Orchestab. Press Ctrl+T and click a tile: that tab opens and the temporary tab closes.
 - [ ] New Tab override off: switch off "Open Orchestab in new tabs" in Settings, press Ctrl+T. Chrome's own new tab page appears.
 - [ ] Pinned app tab per window: open a second window. Each window has a pinned Orchestab tab. Switch the setting off
-  and the pinned tabs go away.
+  and open a third window: it gets no Orchestab tab, and the pinned tabs already open stay until you close them.
 - [ ] Restart with "Continue where you left off" on: open several sites, quit Chrome fully, start it. The tabs come back
   asleep except the visible one in each window, and the Orchestab tab is not blocked.
 - [ ] Restart with "Continue where you left off" off: quit and start. Tiles remain on the page as sleeping tiles with no
