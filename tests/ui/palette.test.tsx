@@ -64,6 +64,17 @@ describe('the palette', () => {
     expect(palette()).toBeNull();
   });
 
+  it('a held Enter does not run the marked result', () => {
+    const { host } = renderApp(filled());
+    ctrlK();
+    type('cats');
+    key('Enter', { repeat: true });
+    expect(host.sent).toEqual([]);
+    expect(palette()).not.toBeNull();
+    key('Enter');
+    expect(host.sent).toEqual([{ type: 'openTab', tabId: 'a' }]);
+  });
+
   it('a click runs, the pointer marks, and Shift+Enter or an input method do nothing', async () => {
     const { host, user } = renderApp(filled());
     await user.click(screen.getByRole('button', { name: 'Search' }));

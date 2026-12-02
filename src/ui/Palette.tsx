@@ -89,7 +89,7 @@ function OpenPalette({ close }: { close: () => void }) {
     switch (e.key) {
       case 'ArrowDown': mark(at + 1); break;
       case 'ArrowUp': mark(at - 1); break;
-      case 'Enter': if (!e.shiftKey) run(results[at]!); break;
+      case 'Enter': if (!e.shiftKey && !e.repeat) run(results[at]!); break; // a held Enter from before it opened
       case 'Escape': close(); break;
       case 'Tab': break; // the focus stays
       default: return;
