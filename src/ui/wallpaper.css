@@ -1,6 +1,6 @@
 /* Wallpaper: a fixed layer under everything, with the veil that keeps text readable. */
 .wallpaper { position: fixed; z-index: -1; inset: 0; background: center / cover no-repeat; pointer-events: none; }
-.wallpaper::after { content: ''; position: absolute; inset: 0; background: var(--wallpaper-dim); }
+.wallpaper[data-kind='image']::after { content: ''; position: absolute; inset: 0; background: var(--wallpaper-dim); }
 :root[data-wallpaper] { background: var(--bg); }
 :root[data-wallpaper] .panel { background: color-mix(in srgb, var(--surface) var(--panel-opacity), transparent); }
 :root[data-wallpaper] :is(.topbar, .drawer-bar) { background: color-mix(in srgb, var(--bg) var(--panel-opacity), transparent); }

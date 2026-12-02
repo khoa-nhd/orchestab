@@ -263,6 +263,41 @@ describe('settings', () => {
     expect(host.sent).toEqual([]);
   });
 
+  it('a picture wallpaper shows dimming and panel opacity; dragging dimming to 20 dispatches it', async () => {
+    memory.blob = png();
+    const state = baseState();
+    state.settings.wallpaper = { kind: 'image' };
+    const { host, inDialog } = await openSettings(state);
+    expect(inDialog.getByRole('slider', { name: 'Panel opacity' })).toBeTruthy();
+    fireEvent.change(inDialog.getByRole('slider', { name: 'Wallpaper dimming' }), { target: { value: '20' } });
+    expect(settingsSent(host.sent)).toEqual([{ type: 'updateSettings', patch: { wallpaperDim: 20 } }]);
+    expect(host.getState().settings.wallpaperDim).toBe(20);
+  });
+
+  it('a colour wallpaper shows only panel opacity; no wallpaper shows neither', async () => {
+    const state = baseState();
+    state.settings.wallpaper = { kind: 'color', color: '#203040' };
+    const { inDialog, change } = await openSettings(state);
+    expect(inDialog.getByRole('slider', { name: 'Panel opacity' })).toBeTruthy();
+    expect(inDialog.queryByRole('slider', { name: 'Wallpaper dimming' })).toBeNull();
+    change((s) => { s.settings.wallpaper = { kind: 'none' }; });
+    expect(inDialog.queryByRole('slider')).toBeNull();
+  });
+
+  it('the root carries --wallpaper-alpha and --panel-opacity from the settings while a wallpaper shows', async () => {
+    const state = baseState();
+    state.settings.wallpaper = { kind: 'color', color: '#203040' };
+    const { change } = await openSettings(state);
+    expect(variable('--wallpaper-alpha')).toBe('0.45');
+    expect(variable('--panel-opacity')).toBe('85%');
+    change((s) => { s.settings.wallpaperDim = 20; s.settings.panelOpacity = 60; });
+    expect(variable('--wallpaper-alpha')).toBe('0.2');
+    expect(variable('--panel-opacity')).toBe('60%');
+    change((s) => { s.settings.wallpaper = { kind: 'none' }; });
+    expect(variable('--wallpaper-alpha')).toBe('');
+    expect(variable('--panel-opacity')).toBe('');
+  });
+
   it('importing shows the counts and asks before replacing; a bad file shows the error and changes nothing', async () => {
     const backup = baseState();
     addWorkspace(backup, 'w2', 'Second');

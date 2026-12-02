@@ -32,7 +32,7 @@ function usePicture(wanted: boolean): string | undefined {
 }
 
 /** The picture or color behind the board, under a veil that keeps text readable. */
-export function Wallpaper({ wallpaper }: { wallpaper: Settings['wallpaper'] }) {
+export function Wallpaper({ wallpaper, dim, panelOpacity }: { wallpaper: Settings['wallpaper']; dim: number; panelOpacity: number }) {
   const picture = usePicture(wallpaper.kind === 'image');
   const color = wallpaper.kind === 'color' && isHexColor(wallpaper.color) ? wallpaper.color : undefined;
   const kind = picture ? 'image' : color ? 'color' : undefined;
@@ -41,7 +41,23 @@ export function Wallpaper({ wallpaper }: { wallpaper: Settings['wallpaper'] }) {
     if (kind) root.dataset.wallpaper = kind;
     else delete root.dataset.wallpaper;
   }, [kind]);
-  useEffect(() => () => { delete document.documentElement.dataset.wallpaper; }, []);
+  /** The veil and panel strength, on the root so the veil and the panels outside this component use them too. */
+  useLayoutEffect(() => {
+    const style = document.documentElement.style;
+    if (kind) {
+      style.setProperty('--wallpaper-alpha', String(dim / 100));
+      style.setProperty('--panel-opacity', `${panelOpacity}%`);
+    } else {
+      style.removeProperty('--wallpaper-alpha');
+      style.removeProperty('--panel-opacity');
+    }
+  }, [kind, dim, panelOpacity]);
+  useEffect(() => () => {
+    const root = document.documentElement;
+    delete root.dataset.wallpaper;
+    root.style.removeProperty('--wallpaper-alpha');
+    root.style.removeProperty('--panel-opacity');
+  }, []);
   if (!kind) return null;
   return (
     <div

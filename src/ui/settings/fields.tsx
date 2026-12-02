@@ -62,6 +62,23 @@ export function NumberField({ label, unit, value, min, max, disabled, onCommit }
   );
 }
 
+/** A whole number on a slider, reported while it is dragged so the page shows the change live. */
+export function RangeField({ label, unit, value, min, max, onChange }: {
+  label: string; unit: string; value: number; min: number; max: number; onChange: (value: number) => void;
+}) {
+  return (
+    <label className="setting setting-range">
+      <span className="setting-label">{label}</span>
+      <input
+        type="range" className="range-input" min={min} max={max} step={1} value={value}
+        aria-label={label} aria-valuetext={`${value}${unit}`}
+        onChange={(e) => onChange(Number(e.target.value))}
+      />
+      <span className="setting-unit" aria-hidden="true">{`${value}${unit}`}</span>
+    </label>
+  );
+}
+
 /** One of a few values, side by side. */
 export function Choice<T extends string | number>({ label, options, value, onChange }: {
   label: string; options: { value: T; label: string; name?: string }[]; value: T; onChange: (value: T) => void;

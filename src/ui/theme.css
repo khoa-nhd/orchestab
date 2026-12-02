@@ -19,8 +19,8 @@
   --accent-ring: #7c8cff; /* the accent where it marks something on the page: at least 3:1 there */
   --on-accent: #000000; /* text on the accent */
   /* Over a wallpaper: a veil that keeps text readable on the page, and panels that let a little of it through. */
-  --wallpaper-dim: light-dark(rgba(247, 247, 248, .8), rgba(11, 12, 15, .72));
-  --panel-opacity: 94%;
+  --wallpaper-dim: light-dark(rgb(247 247 248 / var(--wallpaper-alpha, .45)), rgb(11 12 15 / var(--wallpaper-alpha, .45)));
+  --panel-opacity: 85%;
   --topbar-height: 48px;
   --radius-panel: 10px;
   --radius-tile: 7px;

@@ -42,19 +42,23 @@ describe('theme', () => {
 });
 
 describe('wallpaper', () => {
-  const [, lightDim, darkDim] = /--wallpaper-dim: light-dark\(rgba\(247, 247, 248, (\.\d+)\), rgba\(11, 12, 15, (\.\d+)\)\)/.exec(css)!;
+  const [, lightDefault, darkDefault] = /--wallpaper-dim: light-dark\(rgb\(247 247 248 \/ var\(--wallpaper-alpha, (\.\d+)\)\), rgb\(11 12 15 \/ var\(--wallpaper-alpha, (\.\d+)\)\)\)/.exec(css)!;
   const [, opacity] = /--panel-opacity: (\d+)%/.exec(css)!;
 
-  // Whatever the picture: black, white or anything between.
+  it('has the agreed defaults: dimming 45%, panel opacity 85%', () => {
+    expect([lightDefault, darkDefault, opacity]).toEqual(['.45', '.45', '85']);
+  });
+
+  // The defaults are deliberately light (spec Part 5), so the whole guarantee is checked at the strongest setting
+  // (dimming 90%, the default panel opacity). Lighter settings trade contrast for the picture, by the user's choice.
   it.each(['#000000', '#ffffff', '#808080', '#ff0000', '#0000ff'])('keeps text at 4.5:1 over a wallpaper of %s', (picture) => {
-    for (const [i, dim] of [[0, lightDim], [1, darkDim]] as const) {
-      const page = over(token('bg')[i], Number(dim), picture);
-      const panel = over(token('panel')[i], Number(opacity) / 100, page);
-      expect(contrast(token('text')[i], page)).toBeGreaterThanOrEqual(4.5);
+    for (const i of [0, 1] as const) {
+      const strong = over(token('bg')[i], 0.9, picture);
+      expect(contrast(token('text')[i], strong)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(token('muted')[i], over(token('bg')[i], Number(opacity) / 100, strong))).toBeGreaterThanOrEqual(4.5); // the top bar and the Inactive bar
+      const panel = over(token('panel')[i], Number(opacity) / 100, strong);
       expect(contrast(token('text')[i], panel)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(token('muted')[i], panel)).toBeGreaterThanOrEqual(4.5);
-      const bar = over(token('bg')[i], Number(opacity) / 100, page); // the top bar and the Inactive bar
-      expect(contrast(token('muted')[i], bar)).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

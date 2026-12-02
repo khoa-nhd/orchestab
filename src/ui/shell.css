@@ -85,6 +85,7 @@
   font-variant-numeric: tabular-nums;
   text-align: end;
 }
+:root[data-wallpaper='image'] .clock { text-shadow: 0 1px 3px rgb(0 0 0 / .45); } /* readable on a bright picture at low dimming */
 
 @media (max-width: 760px) {
   .topbar { gap: 4px; padding: 0 4px 0 12px; }

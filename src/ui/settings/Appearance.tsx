@@ -4,7 +4,7 @@ import type { Settings } from '../../core/types';
 import { wallpaperStore } from '../../host/wallpaperStore';
 import { DEFAULT_ACCENT, isHexColor } from '../contrast';
 import { useAppState } from '../useHost';
-import { Choice } from './fields';
+import { Choice, RangeField } from './fields';
 import { useSetSettings } from './useSettings';
 import { refusePicture } from './picture';
 
@@ -46,6 +46,12 @@ export function Appearance() {
         </span>
       </fieldset>
       <WallpaperSetting wallpaper={settings.wallpaper} set={set} />
+      {settings.wallpaper.kind === 'image' && (
+        <RangeField label="Wallpaper dimming" unit="%" value={settings.wallpaperDim} min={0} max={90} onChange={(wallpaperDim) => set({ wallpaperDim })} />
+      )}
+      {settings.wallpaper.kind !== 'none' && (
+        <RangeField label="Panel opacity" unit="%" value={settings.panelOpacity} min={40} max={100} onChange={(panelOpacity) => set({ panelOpacity })} />
+      )}
       <Choice
         label="Columns" value={settings.columns} onChange={(columns) => set({ columns })}
         options={([2, 3, 4, 5, 6] as const).map((n) => ({ value: n, label: String(n), name: `${n} columns` }))}

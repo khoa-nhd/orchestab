@@ -85,6 +85,12 @@
 .number-input[aria-invalid], .text-input[aria-invalid] { border-color: var(--danger); }
 .setting-unit { width: 52px; color: var(--muted); }
 
+/* A slider */
+.setting-range { gap: 12px; }
+.setting-range .setting-label { flex: none; }
+.range-input { flex: 1; min-width: 80px; max-width: 200px; margin: 0 0 0 auto; accent-color: var(--accent); }
+.setting-range .setting-unit { width: 40px; text-align: end; font-variant-numeric: tabular-nums; }
+
 /* One of a few */
 .choice-row { justify-content: space-between; }
 .choice-row > legend { float: left; padding: 0; }

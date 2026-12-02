@@ -56,7 +56,7 @@ function Shell() {
   useEffect(() => host.onNotice?.(toast), [host, toast]);
   return (
     <>
-      <Wallpaper wallpaper={settings.wallpaper} />
+      <Wallpaper wallpaper={settings.wallpaper} dim={settings.wallpaperDim} panelOpacity={settings.panelOpacity} />
       <TopBar />
       <Marquee>
         <Frequent workspaceId={activeWorkspaceId} />
