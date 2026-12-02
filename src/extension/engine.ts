@@ -341,12 +341,28 @@ export class Engine {
         job.notices.push(checked.error);
         return;
       }
-      if (keep) await this.storage.local.set({ [BEFORE_IMPORT]: job.state });
       toRun = { type: 'replaceState', state: checked.backup.state };
+      if (keep) return this.replaceKeeping(job, toRun, outcome);
     }
     const before = job.state;
     await this.execute(job, toRun, sender);
     outcome.stored = wasTakenIn(before, job.state, toRun); // whatever may go wrong from here on
+    await this.settle(job);
+  }
+
+  /** Replaces the state, keeping the one it replaces for an undo. If the new one is not stored, what was kept stays. */
+  private async replaceKeeping(job: Job, command: Extract<Command, { type: 'replaceState' }>, outcome: { stored: boolean }): Promise<void> {
+    const { [BEFORE_IMPORT]: kept } = await this.storage.local.get(BEFORE_IMPORT);
+    await this.storage.local.set({ [BEFORE_IMPORT]: job.state });
+    const putBack = () => this.storage.local.set({ [BEFORE_IMPORT]: kept ?? null });
+    const saved = job.savedState;
+    try {
+      await this.execute(job, command);
+    } catch (e) {
+      if (job.savedState === saved) await putBack().catch(() => {}); // nothing new stored; the first error is the one told
+      throw e;
+    }
+    outcome.stored = true; // stored by execute; whatever may go wrong from here on
     await this.settle(job);
   }
 

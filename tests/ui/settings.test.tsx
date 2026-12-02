@@ -1,11 +1,13 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { serializeBackup } from '../../src/core/schema';
 import type { AppState } from '../../src/core/types';
-import { addGroup, addLinks, addTab, addWorkspace, baseState } from './fakeHost';
+import { addGroup, addLinks, addNote, addTab, addWorkspace, baseState } from './fakeHost';
 import { renderApp } from './render';
 
-const memory = vi.hoisted(() => ({ blob: null as Blob | null, listeners: new Set<() => void>() }));
+// kept: the picture an import replaced, for Undo import; undefined when none is kept.
+const memory = vi.hoisted(() => ({ blob: null as Blob | null, kept: undefined as Blob | null | undefined, listeners: new Set<() => void>() }));
 vi.mock('../../src/host/wallpaperStore', () => {
   const tell = () => { for (const l of [...memory.listeners]) l(); };
   return {
@@ -14,6 +16,13 @@ vi.mock('../../src/host/wallpaperStore', () => {
       set: async (b: Blob) => { memory.blob = b; tell(); },
       clear: async () => { memory.blob = null; tell(); },
       subscribe: (l: () => void) => { memory.listeners.add(l); return () => { memory.listeners.delete(l); }; },
+      keepForUndo: async () => { memory.kept = memory.blob; },
+      restoreKept: async () => {
+        if (memory.kept === undefined) return;
+        memory.blob = memory.kept;
+        memory.kept = undefined;
+        tell();
+      },
     },
   };
 });
@@ -30,7 +39,9 @@ const png = (name = 'a.png', type = 'image/png') => new File([new Uint8Array(PNG
 
 beforeEach(() => {
   memory.blob = null;
+  memory.kept = undefined;
   memory.listeners.clear();
+  localStorage.clear();
   scheme.dark = false;
   scheme.listeners.clear();
   window.matchMedia = vi.fn((query: string) => ({
@@ -50,6 +61,14 @@ async function openSettings(state: AppState = baseState(), setUp?: Parameters<ty
   await app.user.click(screen.getByRole('button', { name: 'Settings' }));
   const dialog = await screen.findByRole('dialog', { name: 'Settings' });
   return { ...app, dialog, inDialog: within(dialog) };
+}
+
+const PICTURE = `data:image/png;base64,${btoa(String.fromCharCode(...PNG))}`;
+
+/** Chooses a backup file in the open panel and replaces with it. */
+async function importBackup(app: Awaited<ReturnType<typeof openSettings>>, text: string) {
+  fireEvent.change(app.inDialog.getByLabelText('Backup file'), { target: { files: [new File([text], 'b.json')] } });
+  await app.user.click(await app.inDialog.findByRole('button', { name: 'Replace' }));
 }
 
 const settingsSent = (sent: { type: string }[]) => sent.filter((c) => c.type === 'updateSettings');
@@ -313,5 +332,112 @@ describe('settings', () => {
     expect(inDialog.getByText('chrome://extensions/shortcuts')).toBeTruthy();
     await user.click(inDialog.getByRole('button', { name: 'Open shortcut settings' }));
     expect(host.sent.at(-1)).toEqual({ type: 'openUrl', url: 'chrome://extensions/shortcuts' });
+  });
+
+  it('Undo import puts the wallpaper picture back, or none if there was none', async () => {
+    const before = png('before.png');
+    memory.blob = before;
+    const state = baseState();
+    state.settings.wallpaper = { kind: 'image' };
+    const app = await openSettings(state);
+    await importBackup(app, serializeBackup(baseState(), PICTURE));
+    await waitFor(() => expect(memory.blob).not.toBe(before));
+    expect(memory.blob).not.toBeNull();
+    await app.user.click(app.inDialog.getByRole('button', { name: 'Undo import' }));
+    await waitFor(() => expect(memory.blob).toBe(before));
+    expect(app.host.getState().settings.wallpaper).toEqual({ kind: 'image' });
+    expect(memory.kept).toBeUndefined();
+
+    memory.blob = null;
+    await importBackup(app, serializeBackup(baseState(), PICTURE));
+    await waitFor(() => expect(memory.blob).not.toBeNull());
+    await app.user.click(app.inDialog.getByRole('button', { name: 'Undo import' }));
+    await waitFor(() => expect(memory.blob).toBeNull());
+  });
+
+  it('a backup that wants a picture wallpaper but has none clears the picture and says so; undo brings it back', async () => {
+    const before = png('before.png');
+    memory.blob = before;
+    const app = await openSettings();
+    const backup = baseState();
+    backup.settings.wallpaper = { kind: 'image' };
+    await importBackup(app, serializeBackup(backup));
+    expect(await screen.findByText('The backup has no wallpaper picture, so none is shown')).toBeTruthy();
+    expect(memory.blob).toBeNull();
+    await app.user.click(app.inDialog.getByRole('button', { name: 'Undo import' }));
+    await waitFor(() => expect(memory.blob).toBe(before));
+  });
+
+  it('a picture in the backup that cannot be read clears the picture and says so', async () => {
+    memory.blob = png('before.png');
+    const app = await openSettings();
+    const backup = baseState();
+    backup.settings.wallpaper = { kind: 'image' };
+    await importBackup(app, serializeBackup(backup, `data:image/png;base64,${btoa('not a png')}`));
+    expect(await screen.findByText('The wallpaper picture in the backup could not be read, so none is shown')).toBeTruthy();
+    expect(memory.blob).toBeNull();
+  });
+
+  it('the import summary tells of delays brought into their range', async () => {
+    const backup = baseState();
+    backup.settings.sleepAfterMinutes = 0.0001;
+    backup.settings.inactiveAfterDays = 99999;
+    const { inDialog, user, host } = await openSettings();
+    fireEvent.change(inDialog.getByLabelText('Backup file'), { target: { files: [new File([serializeBackup(backup)], 'b.json')] } });
+    const ask = await inDialog.findByText(/^This backup has/);
+    expect(ask.closest('.confirm')!.textContent)
+      .toContain('Sleep after was 0.0001 minutes: 1 is used. Move to Inactive after was 99999 days: 365 is used.');
+    await user.click(inDialog.getByRole('button', { name: 'Replace' }));
+    expect(host.getState().settings).toMatchObject({ sleepAfterMinutes: 1, inactiveAfterDays: 365 });
+  });
+
+  it('exports what was just typed in a note', async () => {
+    const state = baseState();
+    addNote(state, 'n1', 'old', { board: 'tabs', column: 1 });
+    const { user } = renderApp(state, (host) => {
+      const send = host.dispatch;
+      // The engine takes its time: the save is on its way when Export is clicked.
+      host.dispatch = async (command) => {
+        if (command.type === 'updateWidget') await new Promise((resolve) => { setTimeout(resolve, 400); });
+        return send(command);
+      };
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const note = screen.getByRole('textbox', { name: 'n1' });
+    await user.clear(note);
+    await user.type(note, 'typed just now');
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+    await user.click(within(dialog).getByRole('button', { name: 'Export backup' }));
+    await waitFor(() => expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled());
+    const blob = vi.mocked(URL.createObjectURL).mock.calls.map(([b]) => b as Blob).find((b) => b.type === 'application/json')!;
+    const text = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.readAsText(blob);
+    });
+    expect((JSON.parse(text) as { state: AppState }).state.widgets.n1).toMatchObject({ text: 'typed just now' });
+  });
+
+  it('boot.js puts the last theme and the accent variables on the page before it is drawn', () => {
+    const state = baseState();
+    state.settings.theme = 'light';
+    state.settings.accent = '#ffd60a';
+    const { unmount } = renderApp(state);
+    const root = document.documentElement;
+    const names = ['--accent', '--accent-ring', '--on-accent'];
+    const applied = names.map((name) => root.style.getPropertyValue(name));
+    unmount();
+    root.removeAttribute('style');
+    delete root.dataset.theme;
+    new Function(readFileSync('public/boot.js', 'utf8'))();
+    expect(root.dataset.theme).toBe('light');
+    expect(names.map((name) => root.style.getPropertyValue(name))).toEqual(applied);
+    expect(applied[1]).not.toBe('#ffd60a');
+
+    localStorage.setItem('orchestab.look', JSON.stringify({ theme: 'dark', vars: { dark: { '--accent': 'red; x: url(y)' } } }));
+    root.removeAttribute('style');
+    new Function(readFileSync('public/boot.js', 'utf8'))();
+    expect(root.style.getPropertyValue('--accent')).toBe('');
   });
 });

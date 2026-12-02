@@ -55,17 +55,20 @@ export function Backup() {
   const undoable = useImportUndoable();
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string>();
-  const [pending, setPending] = useState<BackupFile>();
+  const [pending, setPending] = useState<{ backup: BackupFile; notes: string[] }>();
 
   const exportBackup = async () => {
-    drafts.flush();
-    const { settings } = host.getState();
+    await drafts.saved();
+    const state = host.getState();
+    // What is typed is in the file even if the engine has not answered yet.
+    const widgets = Object.fromEntries(Object.entries(state.widgets).map(([id, w]) => [id, drafts.latest(w)]));
+    const { settings } = state;
     let picture: string | undefined;
     if (settings.wallpaper.kind === 'image') {
       const blob = await wallpaperStore.get().catch(() => null);
       if (blob) picture = await toDataUrl(blob);
     }
-    download(serializeBackup(host.getState(), picture), `orchestab-backup-${today()}.json`);
+    download(serializeBackup({ ...state, widgets }, picture), `orchestab-backup-${today()}.json`);
   };
 
   const read = async (file: File | undefined) => {
@@ -80,23 +83,36 @@ export function Backup() {
       return setError('The backup file could not be read.');
     }
     const parsed = parseBackup(text);
-    if (parsed.ok) setPending(parsed.backup);
+    if (parsed.ok) setPending({ backup: parsed.backup, notes: parsed.notes ?? [] });
     else setError(parsed.error);
   };
 
   const replace = async (backup: BackupFile) => {
     setPending(undefined);
-    drafts.flush(); // what is typed belongs to the state that is replaced, and comes back with Undo import
+    await drafts.saved(); // what is typed belongs to the state that is replaced, and comes back with Undo import
     if (!await dispatch({ type: 'replaceState', state: backup.state })) return;
-    const picture = backup.wallpaper === undefined ? undefined : fromDataUrl(backup.wallpaper);
-    if (picture && !await refusePicture(picture)) await wallpaperStore.set(picture).catch(() => toast('The wallpaper could not be saved'));
-    else if (backup.wallpaper !== undefined) toast('The wallpaper in the backup could not be read');
+    try {
+      await wallpaperStore.keepForUndo();
+      const picture = backup.wallpaper === undefined ? undefined : fromDataUrl(backup.wallpaper);
+      if (picture && !await refusePicture(picture)) {
+        await wallpaperStore.set(picture);
+      } else if (backup.state.settings.wallpaper.kind === 'image') {
+        await wallpaperStore.clear(); // not the picture of the state that was replaced
+        toast(backup.wallpaper === undefined
+          ? 'The backup has no wallpaper picture, so none is shown'
+          : 'The wallpaper picture in the backup could not be read, so none is shown');
+      }
+    } catch {
+      toast('The wallpaper could not be saved');
+    }
     toast('Backup imported');
   };
 
   const undoImport = async () => {
     const answer = await host.undoImport?.();
-    answer?.notices.forEach(toast);
+    if (!answer) return;
+    answer.notices.forEach(toast);
+    if (!answer.refused) await wallpaperStore.restoreKept().catch(() => toast('The wallpaper could not be put back'));
   };
 
   return (
@@ -119,10 +135,11 @@ export function Backup() {
       {error && <p role="alert" className="setting-error">{error}</p>}
       {pending && (
         <div className="confirm">
-          <p>{`This backup has ${contentsOf(pending.state)}. It replaces everything here.`}</p>
+          <p>{`This backup has ${contentsOf(pending.backup.state)}. It replaces everything here.`}</p>
+          {pending.notes.length > 0 && <p className="setting-help">{pending.notes.join(' ')}</p>}
           <div className="setting-actions">
             <button className="button" onClick={() => setPending(undefined)}>Cancel</button>
-            <button className="button accent" onClick={() => void replace(pending)}>Replace</button>
+            <button className="button accent" onClick={() => void replace(pending.backup)}>Replace</button>
           </div>
         </div>
       )}

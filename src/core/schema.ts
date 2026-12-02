@@ -48,9 +48,22 @@ export const workspaceSchema = z.object({
   boards: z.object({ tabs: boardSchema, frequent: boardSchema }),
   inactiveTabIds: z.array(id),
 });
+/** The delays a user may set, as whole numbers: [least, most, unit]. */
+export const DELAY_RANGES = {
+  sleepAfterMinutes: [1, 1440, 'minutes', 'Sleep after'], inactiveAfterDays: [1, 365, 'days', 'Move to Inactive after'],
+} as const;
+
+/** A whole number within its range. */
+export function clampDelay(key: keyof typeof DELAY_RANGES, value: number): number {
+  const [least, most] = DELAY_RANGES[key];
+  return Math.min(Math.max(Math.round(value), least), most);
+}
+
+const delay = (key: keyof typeof DELAY_RANGES) => z.number().int().min(DELAY_RANGES[key][0]).max(DELAY_RANGES[key][1]);
+
 export const settingsSchema = z.object({
-  sleepEnabled: z.boolean(), sleepAfterMinutes: z.number().positive(),
-  inactiveEnabled: z.boolean(), inactiveAfterDays: z.number().positive(),
+  sleepEnabled: z.boolean(), sleepAfterMinutes: delay('sleepAfterMinutes'),
+  inactiveEnabled: z.boolean(), inactiveAfterDays: delay('inactiveAfterDays'),
   neverSleepDomains: z.array(z.string()), syncChromeGroups: z.boolean(), pinAppTab: z.boolean(), overrideNewTab: z.boolean(),
   theme: z.enum(['system', 'light', 'dark']), accent: z.string(),
   wallpaper: z.discriminatedUnion('kind', [
@@ -87,7 +100,25 @@ export function serializeBackup(state: AppState, wallpaper?: string): string {
   return JSON.stringify(backup);
 }
 
-type ParseResult = { ok: true; backup: Backup } | { ok: false; error: string };
+/** `notes`: what was changed to make it fit, when anything was. */
+type ParseResult = { ok: true; backup: Backup; notes?: string[] } | { ok: false; error: string };
+
+/** Delays out of their range, or not whole, are brought into it. Each change is told. */
+function fitDelays(raw: unknown): string[] {
+  const settings = (raw as { state?: { settings?: Record<string, unknown> } } | null)?.state?.settings;
+  if (typeof settings !== 'object' || settings === null) return [];
+  const notes: string[] = [];
+  for (const key of Object.keys(DELAY_RANGES) as (keyof typeof DELAY_RANGES)[]) {
+    const value = settings[key];
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue; // the schema refuses it
+    const fitted = clampDelay(key, value);
+    if (fitted === value) continue;
+    const [, , unit, label] = DELAY_RANGES[key];
+    notes.push(`${label} was ${value} ${unit}: ${fitted} is used.`);
+    settings[key] = fitted;
+  }
+  return notes;
+}
 
 /** Open and asleep tabs have no real Chrome tab after an import, so they become ghosts. */
 function toGhost(tab: Tab): Tab {
@@ -198,6 +229,7 @@ function sanitize(s: AppState): AppState {
 export function parseBackup(json: string): ParseResult {
   try {
     const raw: unknown = JSON.parse(json);
+    const notes = fitDelays(raw);
     const parsed = backupSchema.safeParse(raw);
     if (!parsed.success) return { ok: false, error: 'This is not an Orchestab backup file.' };
     const state = sanitize(parsed.data.state as AppState);
@@ -205,7 +237,7 @@ export function parseBackup(json: string): ParseResult {
     const { wallpaper } = parsed.data;
     const backup: Backup = { app: 'orchestab', state };
     if (wallpaper !== undefined && wallpaper.startsWith('data:image/')) backup.wallpaper = wallpaper;
-    return { ok: true, backup };
+    return notes.length > 0 ? { ok: true, backup, notes } : { ok: true, backup };
   } catch (e) {
     return { ok: false, error: e instanceof DanglingError ? e.message : 'The backup file could not be read.' };
   }

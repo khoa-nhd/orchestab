@@ -397,6 +397,8 @@ describe('settings and misc', () => {
     expect(run(s, { type: 'updateSettings', patch: { inactiveAfterDays: -4 } }).settings.inactiveAfterDays).toBe(1);
     expect(run(s, { type: 'updateSettings', patch: { inactiveAfterDays: 1000 } }).settings.inactiveAfterDays).toBe(365);
     expect(run(s, { type: 'updateSettings', patch: { sleepAfterMinutes: 45 } }).settings.sleepAfterMinutes).toBe(45);
+    expect(run(s, { type: 'updateSettings', patch: { sleepAfterMinutes: 0.0001 } }).settings.sleepAfterMinutes).toBe(1);
+    expect(run(s, { type: 'updateSettings', patch: { inactiveAfterDays: 2.6 } }).settings.inactiveAfterDays).toBe(3);
   });
 
   it('ignores bad settings keys and values but applies the good ones', () => {

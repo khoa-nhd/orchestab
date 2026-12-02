@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInitialState } from '../../src/core/defaults';
-import { isAllowedUrl, parseBackup, serializeBackup } from '../../src/core/schema';
+import { isAllowedUrl, parseBackup, serializeBackup, settingsSchema } from '../../src/core/schema';
 import type { AppState, Tab, Widget } from '../../src/core/types';
 
 let n = 0;
@@ -60,6 +60,40 @@ describe('backup', () => {
 
   it.each(['', '{', '[]', '{"app":"other"}', 'null', '{"app":"orchestab"}', '{"app":"orchestab","state":{}}'])(
     'refuses %s', (j) => expect(parseBackup(j).ok).toBe(false));
+
+  it('brings hostile delays into their range, as whole numbers, and tells of each', () => {
+    const s = createInitialState(ctx);
+    Object.assign(s.settings, { sleepAfterMinutes: 0.0001, inactiveAfterDays: 99999 });
+    const r = parse(s);
+    expect(r.ok && r.backup.state.settings).toMatchObject({ sleepAfterMinutes: 1, inactiveAfterDays: 365 });
+    expect(r.ok && r.notes).toEqual([
+      'Sleep after was 0.0001 minutes: 1 is used.', 'Move to Inactive after was 99999 days: 365 is used.',
+    ]);
+    Object.assign(s.settings, { sleepAfterMinutes: 2.5, inactiveAfterDays: 7 });
+    const rounded = parse(s);
+    expect(rounded.ok && rounded.backup.state.settings.sleepAfterMinutes).toBe(3);
+    expect(rounded.ok && rounded.notes).toEqual(['Sleep after was 2.5 minutes: 3 is used.']);
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, '30', null])('refuses a delay of %s, which is no number', (value) => {
+    const s = createInitialState(ctx);
+    (s.settings as unknown as Record<string, unknown>).inactiveAfterDays = value; // JSON writes NaN and Infinity as null
+    expect(parse(s).ok).toBe(false);
+  });
+
+  it('brings a negative delay up to 1', () => {
+    const s = createInitialState(ctx);
+    s.settings.sleepAfterMinutes = -5;
+    const r = parse(s);
+    expect(r.ok && r.backup.state.settings.sleepAfterMinutes).toBe(1);
+  });
+
+  it('keeps the ranges in the schema itself: a stored state with a hostile delay is not valid', () => {
+    const s = createInitialState(ctx);
+    expect(settingsSchema.safeParse({ ...s.settings, sleepAfterMinutes: 0.5 }).success).toBe(false);
+    expect(settingsSchema.safeParse({ ...s.settings, inactiveAfterDays: 366 }).success).toBe(false);
+    expect(settingsSchema.safeParse(s.settings).success).toBe(true);
+  });
 
   it('refuses dangling references', () => {
     const s = createInitialState(ctx);

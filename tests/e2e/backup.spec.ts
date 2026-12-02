@@ -9,6 +9,28 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const group = (app: Page, title: string) => app.locator('[data-panel]', { has: app.getByRole('heading', { name: title, exact: true }) });
 const settings = (app: Page) => app.getByRole('dialog', { name: 'Settings' });
 const urls = (b: Browser) => b.worker.evaluate(async () => (await chrome.tabs.query({})).map((t) => t.pendingUrl || t.url));
+/** The bytes of the stored wallpaper picture; null when there is none. */
+const picture = (app: Page) => app.evaluate(() => new Promise<number[] | null>((resolve) => {
+  const open = indexedDB.open('orchestab', 1);
+  open.onupgradeneeded = () => open.result.createObjectStore('wallpaper');
+  open.onsuccess = () => {
+    const get = open.result.transaction('wallpaper').objectStore('wallpaper').get('image');
+    get.onsuccess = async () => {
+      open.result.close();
+      resolve(get.result instanceof Blob ? [...new Uint8Array(await get.result.arrayBuffer())] : null);
+    };
+  };
+}));
+
+/** A PNG made by the page: 2x2, of one color. */
+const madePng = (app: Page) => app.evaluate(async () => {
+  const canvas = new OffscreenCanvas(2, 2);
+  const g = canvas.getContext('2d')!;
+  g.fillStyle = '#336699';
+  g.fillRect(0, 0, 2, 2);
+  return [...new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer())];
+});
+
 const stored = (b: Browser, key: string) => b.worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k], key);
 
 async function openSettings(app: Page) {
@@ -68,11 +90,17 @@ test('export, wipe, import: workspaces, groups, Frequent and wallpaper return; l
   await expect(app.locator('html')).not.toHaveAttribute('data-wallpaper', /./);
   const tabsBefore = (await urls(b)).length;
 
+  // A picture of its own before the import, which Undo import has to bring back.
+  const own = await madePng(app);
   const again = await openSettings(app);
+  await again.getByLabel('Wallpaper picture').setInputFiles({ name: 'own.png', mimeType: 'image/png', buffer: Buffer.from(own) });
+  await expect.poll(() => picture(app)).toEqual(own);
+
   await again.getByLabel('Backup file').setInputFiles(path);
   await expect(again.getByText(/^This backup has 2 workspaces, 1 group, 2 tabs, 0 in Inactive and 1 widget\./)).toBeVisible();
   await again.getByRole('button', { name: 'Replace' }).click();
   await expect(app.locator('html')).toHaveAttribute('data-wallpaper', 'image');
+  await expect.poll(() => picture(app)).toEqual([...PNG]);
   await expect(app.getByRole('button', { name: 'Second' })).toBeVisible();
   await expect(group(app, 'Work').locator('button[data-tab-id]')).toHaveText(['one', 'two']);
 
@@ -100,6 +128,8 @@ test('export, wipe, import: workspaces, groups, Frequent and wallpaper return; l
   await expect(app.getByRole('button', { name: 'Second' })).toHaveCount(0);
   await expect(settings(app).getByRole('button', { name: 'Undo import' })).toHaveCount(0);
   expect(await stored(b, 'state.beforeImport')).toBeNull();
+  await expect.poll(() => picture(app)).toEqual(own);
+  await expect(app.locator('html')).toHaveAttribute('data-wallpaper', 'image');
 });
 
 test('importing a hostile file shows why and leaves the state byte-identical', async ({ browser_: b, site }) => {
@@ -117,6 +147,13 @@ test('importing a hostile file shows why and leaves the state byte-identical', a
     await expect(panel.getByRole('alert')).toHaveText(error);
     await expect(panel.getByRole('button', { name: 'Replace' })).toHaveCount(0);
   }
+  // Delays that would put every tab to sleep at once are brought into range, and the summary says so.
+  const tiny = { ...valid, settings: { ...valid.settings, sleepAfterMinutes: 0.0001, inactiveAfterDays: 0.0001 } };
+  await panel.getByLabel('Backup file').setInputFiles({
+    name: 'tiny.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ app: 'orchestab', state: tiny })),
+  });
+  await expect(panel.getByText('Sleep after was 0.0001 minutes: 1 is used. Move to Inactive after was 0.0001 days: 1 is used.')).toBeVisible();
+  await panel.getByRole('button', { name: 'Cancel' }).click();
   expect(JSON.stringify(await b.state())).toBe(before);
   expect(await stored(b, 'state.beforeImport')).toBeUndefined();
 });

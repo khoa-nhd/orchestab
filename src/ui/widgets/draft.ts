@@ -15,6 +15,7 @@ export class Draft<T> {
   private onItsWay = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private previous: T | undefined;
+  private readonly saving = new Set<Promise<unknown>>();
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -53,11 +54,19 @@ export class Draft<T> {
     if (!this.unsaved || !sent || this.read() === undefined) return;
     this.unsaved = false;
     this.onItsWay++;
-    void this.save(sent.value).then((saved) => {
+    const saving = this.save(sent.value).then((saved) => {
       this.onItsWay--;
       if (!saved && this.draft === sent) this.unsaved = true; // until the next flush
       else this.settle();
     });
+    this.saving.add(saving);
+    void saving.finally(() => this.saving.delete(saving)).catch(() => {}); // told where it is awaited
+  };
+
+  /** Saves what is unsaved, and waits for every save on its way to be answered. */
+  readonly saved = async (): Promise<void> => {
+    this.flush();
+    await Promise.all([...this.saving]);
   };
 
   /** Until it is released, the state's value is not shown: for as long as a field has the focus. */

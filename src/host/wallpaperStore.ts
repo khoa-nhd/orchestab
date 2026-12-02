@@ -5,11 +5,17 @@ export interface WallpaperStore {
   clear(): Promise<void>;
   /** Tells of a change made by any page, this one too. */
   subscribe(listener: () => void): () => void;
+  /** Keeps a copy of the picture, or of there being none, for Undo import. Replaces an older copy. */
+  keepForUndo(): Promise<void>;
+  /** Puts the kept copy back and forgets it; nothing when none is kept. */
+  restoreKept(): Promise<void>;
 }
 
 const DB = 'orchestab';
 const STORE = 'wallpaper';
 const KEY = 'image';
+const KEPT = 'beforeImport'; // a Blob, or NONE
+const NONE = 'none';
 const CHANNEL = 'orchestab-wallpaper';
 
 function open(): Promise<IDBDatabase> {
@@ -56,6 +62,20 @@ function createWallpaperStore(): WallpaperStore {
     },
     clear: async () => {
       await run('readwrite', (s) => s.delete(KEY));
+      tell();
+    },
+    keepForUndo: async () => {
+      const found = await run<unknown>('readonly', (s) => s.get(KEY));
+      await run('readwrite', (s) => s.put(found instanceof Blob ? found : NONE, KEPT));
+    },
+    restoreKept: async () => {
+      const kept = await run<unknown>('readonly', (s) => s.get(KEPT));
+      if (kept === undefined) return;
+      await run('readwrite', (s) => {
+        if (kept instanceof Blob) s.put(kept, KEY);
+        else s.delete(KEY);
+        return s.delete(KEPT);
+      });
       tell();
     },
     subscribe: (listener) => {

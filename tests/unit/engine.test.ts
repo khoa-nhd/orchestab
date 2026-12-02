@@ -817,6 +817,24 @@ describe('replaceState', () => {
     expect(w.state()).toEqual(before);
   });
 
+  it('leaves the kept state of an earlier import as it was when a later import cannot be stored', async () => {
+    const w = await started((api) => { api.add(1); });
+    expect(w.storage.local.data['state.beforeImport']).toBeUndefined();
+    w.storage.local.refuse = (items) => 'state' in items;
+    const first = await w.dispatch({ type: 'replaceState', state: initial() });
+    expect(first.refused).toBe(true);
+    expect(w.storage.local.data['state.beforeImport'] ?? null).toBeNull();
+
+    w.storage.local.refuse = () => false;
+    await w.dispatch({ type: 'replaceState', state: initial() });
+    const kept = structuredClone(w.storage.local.data['state.beforeImport']);
+    expect(kept).toBeTruthy();
+    w.storage.local.refuse = (items) => 'state' in items;
+    expect((await w.dispatch({ type: 'replaceState', state: withTiles(initial(), { id: 'z' }) })).refused).toBe(true);
+    expect(w.storage.local.data['state.beforeImport']).toEqual(kept);
+    w.storage.local.refuse = () => false;
+  });
+
   it('undoes an import once: the state before it comes back, its tabs reconnected, and no tab is opened', async () => {
     const w = await started((api) => { api.add(1, { url: 'https://a.test/', active: true }); api.add(1, { url: 'https://b.test/' }); });
     await w.dispatch({ type: 'createGroup', workspaceId: 'w1', title: 'Mine' });

@@ -33,6 +33,11 @@ export class DraftStore {
     for (const draft of this.drafts.values()) draft.flush();
   };
 
+  /** Flushes, and waits for the saves to be answered. */
+  readonly saved = async (): Promise<void> => {
+    await Promise.all([...this.drafts.values()].map((draft) => draft.saved()));
+  };
+
   /** From now on it follows the state, and saves before the page goes away. */
   connect(): () => void {
     const update = () => {

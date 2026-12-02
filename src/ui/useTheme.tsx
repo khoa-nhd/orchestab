@@ -32,7 +32,9 @@ export function useTheme({ theme, accent }: Pick<Settings, 'theme' | 'accent'>):
     const vars = accentVariables(accent, scheme);
     for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
     try {
-      localStorage.setItem(LOOK_KEY, JSON.stringify({ theme, accent }));
+      // Both schemes: with "system", boot.js finds out which one applies.
+      const cached = { light: accentVariables(accent, 'light'), dark: accentVariables(accent, 'dark') };
+      localStorage.setItem(LOOK_KEY, JSON.stringify({ theme, vars: cached }));
     } catch { /* the next page starts with the default look for a moment */ }
   }, [theme, accent, scheme]);
 }
