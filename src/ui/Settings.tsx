@@ -4,9 +4,8 @@ import { createPortal } from 'react-dom';
 import { About } from './settings/About';
 import { Appearance } from './settings/Appearance';
 import { Backup } from './settings/Backup';
-import { ChromeSection, hasChromeSettings } from './settings/ChromeSection';
-import { hasTabSettings, TabsMemory } from './settings/TabsMemory';
-import { useHost } from './useHost';
+import { ChromeSection } from './settings/ChromeSection';
+import { TabsMemory } from './settings/TabsMemory';
 import './settings.css';
 
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled, [hidden]), select:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
@@ -26,7 +25,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  * Loaded when first opened: it is not needed for the board.
  */
 export default function SettingsPanel({ onClose }: { onClose: () => void }) {
-  const { capabilities } = useHost();
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
@@ -74,8 +72,8 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
         </header>
         <div className="settings-body">
           <Section title="Appearance"><Appearance /></Section>
-          {hasTabSettings(capabilities) && <Section title="Tabs & memory"><TabsMemory /></Section>}
-          {hasChromeSettings(capabilities) && <Section title="Chrome"><ChromeSection /></Section>}
+          <Section title="Tabs & memory"><TabsMemory /></Section>
+          <Section title="Chrome"><ChromeSection /></Section>
           <Section title="Backup"><Backup /></Section>
           <Section title="About"><About /></Section>
         </div>

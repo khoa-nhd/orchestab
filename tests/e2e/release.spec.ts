@@ -55,7 +55,7 @@ test.describe('release', () => {
     if (folder) await rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
 
-  test('the zip has manifest.json at its root, the manifest version equals the package version, and the web build offers the same zip', async () => {
+  test('the zip has manifest.json at its root, the manifest version equals the package version', async () => {
     const zip = await readFile(zipPath);
     const entries = readZip(zip);
     const names = entries.map((e) => e.name);
@@ -65,7 +65,6 @@ test.describe('release', () => {
     expect(names.some((n) => n.startsWith('extension/') || n.startsWith('dist/'))).toBe(false);
     const manifest = JSON.parse(entries.find((e) => e.name === 'manifest.json')!.data.toString('utf8')) as { version: string };
     expect(manifest.version).toBe(version);
-    expect(await readFile(path.resolve('dist/web/orchestab-extension.zip'))).toEqual(zip);
   });
 
   test('the unzipped folder loads, the worker starts and nothing reports an error', async () => {

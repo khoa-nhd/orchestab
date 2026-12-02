@@ -18,7 +18,6 @@ const GROUPS: { title: string; color: GroupColor; view: View; sites: [title: str
 
 /** Keeps everything in memory, for `npm run dev` in an ordinary tab. Not part of any build. */
 export class DemoHost implements Host {
-  readonly capabilities = { sleep: true, liveTabs: true, chromeGroups: true, newTabOverride: true };
   readonly mode = 'app';
   readonly ready = Promise.resolve();
   readonly currentWindowId = 1;

@@ -20,11 +20,11 @@ interface Props {
 }
 
 function marks(tab: Tab, exemptDomain: boolean, host: Host): { icon: LucideIcon; label: string }[] {
-  const { currentWindowId, capabilities } = host;
-  const elsewhere = capabilities.liveTabs && currentWindowId !== undefined && tab.windowId !== undefined && tab.windowId !== currentWindowId;
+  const { currentWindowId } = host;
+  const elsewhere = currentWindowId !== undefined && tab.windowId !== undefined && tab.windowId !== currentWindowId;
   return [
-    ...(tab.audible && capabilities.liveTabs ? [{ icon: Volume2, label: 'Playing audio' }] : []),
-    ...((tab.neverSleep || exemptDomain) && capabilities.sleep ? [{ icon: Coffee, label: 'Never sleeps' }] : []),
+    ...(tab.audible ? [{ icon: Volume2, label: 'Playing audio' }] : []),
+    ...((tab.neverSleep || exemptDomain) ? [{ icon: Coffee, label: 'Never sleeps' }] : []),
     ...(elsewhere ? [{ icon: AppWindow, label: 'In another window' }] : []),
     ...(tab.status === 'asleep' || tab.status === 'ghost' ? [{ icon: Moon, label: 'Sleeping' }] : []),
   ];

@@ -25,14 +25,12 @@ export function groupItems(host: Host, group: Group, dispatch: (c: Command) => v
       { label: 'Color', icon: Palette, submenu: colorItems(group, dispatch) },
     ] : []),
     { label: 'View', icon: LayoutList, submenu: viewItems(group.view, (view) => dispatch({ type: 'updateGroup', id, patch: { view } })) },
-    ...(host.capabilities.sleep ? [
-      'separator' as const,
-      {
-        label: 'Never sleep', icon: Coffee, checked: neverSleep,
-        onSelect: () => dispatch({ type: 'updateGroup', id, patch: { neverSleep: !neverSleep } }),
-      },
-      { label: 'Sleep all', icon: Moon, disabled: sleepable.length === 0, onSelect: () => dispatch({ type: 'sleepTabs', tabIds: sleepable }) },
-    ] : []),
+    'separator' as const,
+    {
+      label: 'Never sleep', icon: Coffee, checked: neverSleep,
+      onSelect: () => dispatch({ type: 'updateGroup', id, patch: { neverSleep: !neverSleep } }),
+    },
+    { label: 'Sleep all', icon: Moon, disabled: sleepable.length === 0, onSelect: () => dispatch({ type: 'sleepTabs', tabIds: sleepable }) },
     'separator',
     ...(normal && others.length > 0 ? [{
       label: 'Move to workspace', icon: FolderInput,

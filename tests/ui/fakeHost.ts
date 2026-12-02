@@ -35,7 +35,6 @@ export function fakeHost(initial: AppState): FakeHost {
     for (const listener of [...listeners]) listener();
   };
   const host: FakeHost = {
-    capabilities: { sleep: true, liveTabs: true, chromeGroups: true, newTabOverride: true },
     mode: 'app',
     ready: Promise.resolve(),
     currentWindowId: 1,

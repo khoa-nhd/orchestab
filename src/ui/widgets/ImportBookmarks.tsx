@@ -17,7 +17,7 @@ async function read(file: File): Promise<ReturnType<typeof parseBookmarks>> {
 }
 
 /** Makes a links widget of every folder in a file of exported bookmarks. */
-export function ImportBookmarks({ workspaceId, link = false }: { workspaceId: Id; /** As a link in a sentence. */ link?: boolean }) {
+export function ImportBookmarks({ workspaceId }: { workspaceId: Id }) {
   const dispatch = useDispatch();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
@@ -29,8 +29,8 @@ export function ImportBookmarks({ workspaceId, link = false }: { workspaceId: Id
   };
   return (
     <>
-      <button className={link ? 'link-button' : 'button quiet'} onClick={() => input.current!.click()}>
-        {!link && <FileUp size={14} aria-hidden="true" />}Import bookmarks
+      <button className="button quiet" onClick={() => input.current!.click()}>
+        <FileUp size={14} aria-hidden="true" />Import bookmarks
       </button>
       <input
         ref={input} type="file" accept=".html,.htm,text/html" hidden

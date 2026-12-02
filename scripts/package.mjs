@@ -1,8 +1,8 @@
-// Builds both versions, then zips dist/extension to release/orchestab-extension-<version>.zip (manifest.json at the
-// zip's root) and puts the same zip beside the web version so its install banner can offer it.
+// Builds the extension, then zips dist/extension to release/orchestab-extension-<version>.zip (manifest.json at the
+// zip's root).
 import { ZipArchive } from 'archiver';
 import { spawnSync } from 'node:child_process';
-import { copyFile, mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
 import path from 'node:path';
 
@@ -13,7 +13,6 @@ function npmRun(script) {
   if (result.status !== 0) throw new Error(`npm run ${script} failed`);
 }
 
-npmRun('build:web');
 npmRun('build:ext');
 
 const { version: manifestVersion } = JSON.parse(await readFile('dist/extension/manifest.json', 'utf8'));
@@ -30,5 +29,4 @@ await new Promise((resolve, reject) => {
   zip.directory('dist/extension', false);
   void zip.finalize();
 });
-await copyFile(zipPath, 'dist/web/orchestab-extension.zip');
 console.log(`Packaged ${zipPath}`);

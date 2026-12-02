@@ -7,7 +7,6 @@ const BEFORE_IMPORT = 'state.beforeImport'; // written by the engine; null once 
 
 /** The page's view of the engine in the service worker, which alone writes the state. */
 export class ExtensionHost implements Host {
-  readonly capabilities = { sleep: true, liveTabs: true, chromeGroups: true, newTabOverride: true };
   readonly mode: Host['mode'] = location.pathname === '/newtab.html' ? 'newtab' : 'app';
   readonly ready: Promise<void>;
   currentWindowId?: number;

@@ -122,7 +122,7 @@ function linkCandidates(state: AppState): Candidate[] {
 }
 
 /** What can be done now. */
-function commands(state: AppState, canSleep: boolean): SearchResult[] {
+function commands(state: AppState): SearchResult[] {
   const here = state.activeWorkspaceId;
   const tabs = Object.values(state.groups).flatMap((g) => (g.workspaceId === here ? g.tabIds.map((id) => state.tabs[id]!) : []));
   const sleepable = tabs.filter((t) => t.status === 'open' && !t.active).map((t) => t.id);
@@ -136,7 +136,7 @@ function commands(state: AppState, canSleep: boolean): SearchResult[] {
     entry('newGroup', 'New group', { type: 'ui', action: 'newGroup' }),
     entry('newWorkspace', 'New workspace', { type: 'ui', action: 'newWorkspace' }),
     entry('collapseAll', allCollapsed(state, here) ? 'Expand all' : 'Collapse all', { type: 'ui', action: 'collapseAll' }),
-    ...(canSleep && sleepable.length > 0 ? [entry('sleep', 'Sleep all tabs of this workspace', { type: 'sleepTabs', tabIds: sleepable })] : []),
+    ...(sleepable.length > 0 ? [entry('sleep', 'Sleep all tabs of this workspace', { type: 'sleepTabs', tabIds: sleepable })] : []),
     ...(tabs.length > 0 ? [entry('stash', 'Move this workspace to Inactive', { type: 'stashWorkspace', id: here })] : []),
     ...(last ? [entry('undo', 'Undo last close', { type: 'undo' }, last.label)] : []),
     ...state.workspaceOrder.filter((id) => id !== here).map((id) => (
@@ -158,10 +158,10 @@ const compare = (a: string | undefined, b: string | undefined) => (a === b ? 0 :
  * What the query finds in all workspaces, the best first and at most `limit`; the last result is always the web's.
  * Without a query: the recent tabs, and what can be done. Pure.
  */
-export function search(state: AppState, query: string, limit = LIMIT, can?: { sleep: boolean }): SearchResult[] {
+export function search(state: AppState, query: string, limit = LIMIT): SearchResult[] {
   const text = fold(query).trim().replace(/\s+/g, ' ');
   const web = webResult(query.trim());
-  const actions = commands(state, can?.sleep ?? false);
+  const actions = commands(state);
   const room = Math.max(0, limit - 1);
   if (text === '') {
     const recent = tabCandidates(state).filter((c) => c.order !== ORDER.inactive).sort((a, b) => b.at - a.at).slice(0, RECENT);

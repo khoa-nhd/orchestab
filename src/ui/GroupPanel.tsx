@@ -13,15 +13,12 @@ import { TabTile } from './TabTile';
 import { useDispatch, useHost } from './useHost';
 import { useUi } from './useUi';
 import { ViewMenu } from './ViewMenu';
-import { ImportBookmarks } from './widgets/ImportBookmarks';
 
 interface Props {
   group: Group; tabs: Tab[]; exemptDomains: string[];
-  /** The web version with nothing in the workspace yet: say what can be done. */
-  welcome?: boolean;
 }
 
-function Panel({ group, tabs, exemptDomains, welcome = false }: Props) {
+function Panel({ group, tabs, exemptDomains }: Props) {
   const host = useHost();
   const dispatch = useDispatch();
   const ui = useUi();
@@ -48,7 +45,7 @@ function Panel({ group, tabs, exemptDomains, welcome = false }: Props) {
       aside={(
         <>
           <span className="panel-count" title={`${tabs.length} ${tabs.length === 1 ? 'tab' : 'tabs'}`}>{tabs.length}</span>
-          {group.neverSleep && host.capabilities.sleep && (
+          {group.neverSleep && (
             <span className="tile-mark" role="img" aria-label="Never sleeps" title="Never sleeps"><Coffee size={12} /></span>
           )}
         </>
@@ -90,19 +87,12 @@ function Panel({ group, tabs, exemptDomains, welcome = false }: Props) {
             />
           ))}
         </ul>
-      ) : !adding && (welcome ? (
-        <p className="panel-empty panel-welcome">
-          <span>Open a page to start, import your bookmarks, or install the extension to see every tab here.</span>
-          <button className="link-button" onClick={add}>Open a page</button>
-          <ImportBookmarks workspaceId={group.workspaceId} link />
-          <button className="link-button" onClick={() => ui.setInstallHelpOpen(true)}>Install the extension</button>
-        </p>
-      ) : (
+      ) : !adding && (
         <p className="panel-empty">
           {group.kind === 'ungrouped' ? 'No loose tabs.' : 'This group is empty.'}
           <button className="link-button" onClick={add}>Open a page</button>
         </p>
-      ))}
+      )}
     </PanelFrame>
   );
 }

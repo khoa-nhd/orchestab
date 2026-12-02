@@ -190,12 +190,6 @@ describe('what it does', () => {
     expect([...document.querySelectorAll('.toasts [data-toast] span')].map((t) => t.textContent)).toEqual(['Moved 4 tabs to Inactive']);
   });
 
-  it('without sleep there is no command for it', () => {
-    renderApp(filled(), (h) => { h.capabilities = { ...h.capabilities, sleep: false }; });
-    ctrlK();
-    expect(options()).not.toContain('Sleep all tabs of this workspace');
-  });
-
   it('an Inactive entry opens, a link opens its address', () => {
     const s = filled();
     addTab(s, 'u1', 'z', { title: 'Parked', status: 'inactive', chromeTabId: undefined, windowId: undefined });

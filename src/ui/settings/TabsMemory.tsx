@@ -1,31 +1,25 @@
 import { Plus, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { normalizeDomain } from '../../core/autopilot';
-import { useAppState, useHost } from '../useHost';
+import { useAppState } from '../useHost';
 import { NumberField, Switch } from './fields';
 import { useSetSettings } from './useSettings';
 
-/** Whether anything moves tabs by itself here: on the web nothing does, so there is nothing to set. */
-export const hasTabSettings = ({ sleep, liveTabs }: { sleep: boolean; liveTabs: boolean }) => sleep || liveTabs;
-
 export function TabsMemory() {
   const { settings } = useAppState();
-  const { capabilities } = useHost();
   const set = useSetSettings();
   return (
     <>
-      {capabilities.sleep && (
-        <div className="setting-group">
-          <Switch
-            label="Put idle tabs to sleep" checked={settings.sleepEnabled} onChange={(sleepEnabled) => set({ sleepEnabled })}
-            help="A sleeping tab keeps its place and frees its memory. It wakes when you open it."
-          />
-          <NumberField
-            label="Sleep after" unit="minutes" min={1} max={1440} value={settings.sleepAfterMinutes} disabled={!settings.sleepEnabled}
-            onCommit={(sleepAfterMinutes) => set({ sleepAfterMinutes })}
-          />
-        </div>
-      )}
+      <div className="setting-group">
+        <Switch
+          label="Put idle tabs to sleep" checked={settings.sleepEnabled} onChange={(sleepEnabled) => set({ sleepEnabled })}
+          help="A sleeping tab keeps its place and frees its memory. It wakes when you open it."
+        />
+        <NumberField
+          label="Sleep after" unit="minutes" min={1} max={1440} value={settings.sleepAfterMinutes} disabled={!settings.sleepEnabled}
+          onCommit={(sleepAfterMinutes) => set({ sleepAfterMinutes })}
+        />
+      </div>
       <div className="setting-group">
         <Switch
           label="Move idle tabs to Inactive" checked={settings.inactiveEnabled} onChange={(inactiveEnabled) => set({ inactiveEnabled })}

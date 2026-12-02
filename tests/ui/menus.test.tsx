@@ -85,16 +85,6 @@ describe('tile menu', () => {
     expect(menuItems()).not.toContain('Sleep');
   });
 
-  it('hides what the host cannot do', async () => {
-    const { tileMenu, groupMenu, user } = open((host) => {
-      host.capabilities = { sleep: false, liveTabs: false, chromeGroups: false, newTabOverride: false };
-    });
-    await tileMenu('t1');
-    expect(menuItems()).toEqual(['Open', 'Pin to Frequent', 'Move to', 'Move to Inactive', 'Close']);
-    await user.keyboard('{Escape}');
-    await groupMenu('Work');
-    expect(menuItems()).toEqual(['Rename', 'Color', 'View', 'Move to workspace', 'Move to Inactive', 'Delete group']);
-  });
 });
 
 describe('group menu', () => {

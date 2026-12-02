@@ -7,7 +7,6 @@
   },
   "scripts": {
     "dev": "vite",
-    "build:web": "vite build",
     "build:ext": "node scripts/build-ext.mjs",
     "test": "vitest run",
     "e2e": "node scripts/e2e.mjs",

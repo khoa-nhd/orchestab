@@ -10,13 +10,13 @@ async function createHost(): Promise<Host> {
     const { DemoHost } = await import('../host/DemoHost');
     return new DemoHost();
   }
-  // Left out of the web version's bundle altogether: it has no chrome.* in it.
-  if (__TARGET__ === 'extension' && typeof chrome !== 'undefined' && chrome.runtime?.id) {
+  if (typeof chrome !== 'undefined' && chrome.runtime?.id) {
     const { ExtensionHost } = await import('../host/ExtensionHost');
     return new ExtensionHost();
   }
-  const { WebHost } = await import('../host/WebHost');
-  return new WebHost();
+  // Outside the extension (plain `npm run dev`): demo data, so the dev server always renders something.
+  const { DemoHost } = await import('../host/DemoHost');
+  return new DemoHost();
 }
 
 const root = createRoot(document.getElementById('root')!);

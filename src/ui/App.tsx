@@ -7,7 +7,6 @@ import { Marquee } from './dnd/Marquee';
 import { SelectionProvider } from './dnd/useSelection';
 import { Frequent } from './Frequent';
 import { InactiveDrawer } from './InactiveDrawer';
-import { InstallBanner, InstallHelp } from './InstallBanner';
 import { optimistic } from './optimistic';
 import './theme.css';
 import './shell.css';
@@ -59,7 +58,6 @@ function Shell() {
     <>
       <Wallpaper wallpaper={settings.wallpaper} />
       <TopBar />
-      {!host.capabilities.liveTabs && <InstallBanner />}
       <Marquee>
         <Frequent workspaceId={activeWorkspaceId} />
         <Board key={activeWorkspaceId} board="tabs" workspaceId={activeWorkspaceId} />
@@ -67,15 +65,9 @@ function Shell() {
       </Marquee>
       <Palette />
       <Settings />
-      <Install />
       <Undo />
     </>
   );
-}
-
-function Install() {
-  const ui = useUi();
-  return ui.installHelpOpen ? <InstallHelp onClose={() => ui.setInstallHelpOpen(false)} /> : null;
 }
 
 function Settings() {

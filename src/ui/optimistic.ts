@@ -32,7 +32,6 @@ export function optimistic(host: Host): OptimisticHost {
   const getState = () => expected?.state ?? host.getState();
 
   return {
-    get capabilities() { return host.capabilities; },
     get currentWindowId() { return host.currentWindowId; },
     get mode() { return host.mode; },
     get ready() { return host.ready; },

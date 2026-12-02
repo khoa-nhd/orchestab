@@ -155,7 +155,7 @@ describe('workspaces', () => {
 });
 
 describe('commands', () => {
-  const all = (s: AppState, can?: { sleep: boolean }) => of(search(s, '', 50, can), 'command');
+  const all = (s: AppState) => of(search(s, '', 50), 'command');
 
   it('an empty query gives the recent tabs, then the commands', () => {
     const s = baseState();
@@ -191,7 +191,7 @@ describe('commands', () => {
     named(s, 'there', 'D', {}, 'w2-u');
     s.groups.u1!.collapsed = true;
     s.undo = [{ id: 'e', at: 0, label: 'Closed X', kind: 'tabs', tabs: [], groups: [], widgets: [] }];
-    const results = all(s, { sleep: true });
+    const results = all(s);
     expect(titles(results)).toEqual([
       'Settings', 'Toggle Frequent', 'New group', 'New workspace', 'Expand all', 'Sleep all tabs of this workspace',
       'Move this workspace to Inactive', 'Undo last close', 'Switch to Side',
@@ -200,8 +200,6 @@ describe('commands', () => {
       { type: 'sleepTabs', tabIds: ['a'] }, { type: 'stashWorkspace', id: 'w1' }, { type: 'undo' }, { type: 'selectWorkspace', id: 'w2' },
     ]);
     expect(results[7]!.subtitle).toBe('Closed X');
-    expect(titles(all(s, { sleep: false }))).not.toContain('Sleep all tabs of this workspace');
-    expect(titles(all(s))).not.toContain('Sleep all tabs of this workspace');
   });
 
   it('are found by words', () => {

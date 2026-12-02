@@ -8,12 +8,7 @@ you click them) or moved to Inactive (the tab is closed and its tile waits in a 
 notes and to-do lists. There is no account and no server: your data stays in the browser, and you can export it as a
 JSON file.
 
-It comes in two builds from one codebase:
-
-- The **extension** has every feature. It is installed by hand ("Load unpacked"); it is not in the Chrome Web Store.
-- The **web version** is a plain page with fewer powers. See "Web version" below.
-
-Try the web version at <https://khoa-nhd.github.io/orchestab/>. Download the extension from
+It is a Chrome extension, installed by hand ("Load unpacked"); it is not in the Chrome Web Store. Download it from
 [Releases](https://github.com/khoa-nhd/orchestab/releases/latest).
 
 Orchestab is for desktop Chrome 140 or newer. The interface is in English only.
@@ -46,55 +41,11 @@ path. So **keep the same folder**:
 If you load the new version from a different folder, Chrome treats it as a different extension with empty data. In that
 case use the backup route below.
 
-## Web version
+## Moving data to another computer or folder
 
-The published copy is at <https://khoa-nhd.github.io/orchestab/>. Every push to `main` rebuilds it through
-`.github/workflows/pages.yml`, which runs the type check and unit tests first, then `npm run package`, and publishes
-`dist/web` with the extension zip beside it. To host it elsewhere, run `npm run package` and upload `dist/web` as static
-files to any host (Netlify, Vercel, Cloudflare Pages, your own server).
-
-`npm run build:web` puts the web version in `dist/web`. It uses relative paths, so the folder works from any server
-and any path on it. It holds no extension code.
-
-What it does:
-
-- Everything lives in this browser, for this site: the state in `localStorage` (key `orchestab.state`), the wallpaper
-  picture in IndexedDB. Nothing is sent anywhere.
-- Workspaces, groups, Frequent, widgets, Inactive (moved by hand), undo, settings, backup and bookmark import all work.
-- A tile opens its site in a window named after the tile. Clicking the tile again brings that window back instead of
-  opening another one.
-- Only `http:` and `https:` addresses are opened. Others, such as `chrome://` or `file://` addresses from an
-  extension backup, stay on the board but cannot be opened from the web version.
-- With several pages of the web version open, each follows the others' changes. Two pages that change something at
-  the same moment: the last change wins.
-- When the browser's storage is full, a notice says so. Changes stay in the page until there is room again; meanwhile
-  changes made in other pages do not replace them, and the next save writes them over those.
-- When the saved data cannot be read, a copy of it is kept and Orchestab starts fresh. When there is no room for that
-  copy, the saved data is left untouched and nothing is saved over it, until you make room or clear it yourself.
-
-What it cannot do, as a web page:
-
-- See your tabs. A tile stays until you close it or move it, even after you have closed its window.
-- Put tabs to sleep, move tabs to Inactive by itself, or keep Chrome's tab groups in step.
-- Close a window it did not open in its current life: after a reload, closing a tile leaves its window open.
-- Find a window again when the site sends `Cross-Origin-Opener-Policy`: such a site opens in a new window each time.
-- Keep the opened sites away from it. **Any site loaded in a window that Orchestab opened can replace the Orchestab
-  tab with a page of its own choosing**, for example a lookalike that asks you to sign in. Before typing anything into
-  what looks like Orchestab, check the address bar. Chrome finds a window by its name only while it stays linked to the
-  page that opened it, so the link has to stay; cutting it was tried, and every click then opened another window. The
-  extension does not have this risk: it switches tabs through Chrome, not through linked windows.
-- Open windows when pop-ups are blocked. The page says "Allow pop-ups for this site"; Chrome also allows one window per
-  click, so "Restore and open" on several tabs opens the first only until pop-ups are allowed.
-
-A banner tells what the extension adds and how to install it; it can be dismissed. The install steps offer
-`orchestab-extension.zip` for download when that file sits beside the page; `npm run package` puts it there.
-
-## Moving data between the two builds
-
-The two builds, and two copies of the extension in different folders, keep separate data. They exchange it by file:
-in the source, open **Settings > Backup** and choose **Export backup**; in the target, choose **Import backup** and pick
-the file. A file that is not a valid backup is refused and your current data is left untouched. Tiles with addresses
-the web version cannot open (such as `chrome://`) come along but only open in the extension.
+Two copies of the extension in different folders, or on different computers, keep separate data. They exchange it by
+file: in the source, open **Settings > Backup** and choose **Export backup**; in the target, choose **Import backup**
+and pick the file. A file that is not a valid backup is refused and your current data is left untouched.
 
 Chrome bookmarks come in the same way from Chrome's exported bookmarks HTML file (the Import bookmarks button in Frequent).
 
@@ -130,8 +81,6 @@ Orchestab itself makes no network requests: no analytics, no remote fonts, no th
 - Never slept and never moved to Inactive by themselves: audible tabs, tabs pinned in Chrome, exempt tabs, groups and
   sites, and pages with unsaved text (best effort). Manual sleep and Inactive ignore exemptions, except that the active
   tab of a window cannot be slept.
-- On the web version, sites that send Cross-Origin-Opener-Policy (YouTube, Google, ChatGPT, Facebook, X, Discord)
-  cannot be switched back to; a new window opens. See "Web version" for the opener risk and the pop-up limit.
 - Incognito windows are not shown, and the extension does not run in them.
 
 ## Development
@@ -139,13 +88,12 @@ Orchestab itself makes no network requests: no analytics, no remote fonts, no th
 ```
 npm install
 npx playwright install chromium    # once; with PLAYWRIGHT_BROWSERS_PATH=0 on a fresh clone (see below)
-npm run dev          # the web version with hot reload
+npm run dev          # the page with hot reload, showing demo data
 npm run typecheck
 npm test             # unit tests (vitest)
-npm run build:web    # dist/web
 npm run build:ext    # dist/extension
-npm run e2e          # end-to-end tests in Playwright's Chromium; needs build:web and build:ext first
-npm run package      # builds both, then release/orchestab-extension-<version>.zip and dist/web/orchestab-extension.zip
+npm run e2e          # end-to-end tests in Playwright's Chromium; needs build:ext first
+npm run package      # builds the extension, then release/orchestab-extension-<version>.zip
 ```
 
 `npm run e2e` runs `scripts/e2e.mjs`, which sets `PLAYWRIGHT_BROWSERS_PATH=0` so Playwright looks for its browser
@@ -189,5 +137,3 @@ Checked by hand in real Chrome: **not yet checked by a person.** Each line says 
 - [ ] Unsaved text is not slept: type into a text box on a page without submitting, leave it in the background past
   the delay. It stays awake.
 - [ ] Scrollbar padding: with enough tiles to scroll, the scrollbar does not touch the panels.
-- [ ] Web version against YouTube and GitHub: open `dist/web` from a server, click a GitHub tile (it opens, and
-  clicking it again brings its window back); click a YouTube tile (a new window each time, as the limits above say).

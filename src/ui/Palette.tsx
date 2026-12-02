@@ -46,7 +46,7 @@ function OpenPalette({ close }: { close: () => void }) {
   const list = useRef<HTMLUListElement>(null);
   const [query, setQuery] = useState('');
   const [marked, setMarked] = useState<string | null>(null); // a result's id; null: the first
-  const results = useMemo(() => search(state, query, 50, host.capabilities), [state, query, host]);
+  const results = useMemo(() => search(state, query, 50), [state, query]);
   const at = Math.max(0, results.findIndex((r) => r.id === marked));
   const optionId = (index: number) => `${id}-${index}`;
 

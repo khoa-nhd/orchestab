@@ -148,23 +148,6 @@ describe('settings', () => {
     expect(host.getState().settings.neverSleepDomains).toEqual(['docs.google.com']);
   });
 
-  it('hides sleep, sync, pinned tab and New Tab settings when capabilities lack them', async () => {
-    const { inDialog } = await openSettings(baseState(), (host) => {
-      host.capabilities = { sleep: false, liveTabs: false, chromeGroups: false, newTabOverride: false };
-    });
-    expect(inDialog.queryByRole('switch', { name: 'Put idle tabs to sleep' })).toBeNull();
-    expect(inDialog.queryByRole('textbox', { name: 'Sleep after (minutes)' })).toBeNull();
-    expect(inDialog.queryByRole('switch', { name: 'Sync Chrome tab groups' })).toBeNull();
-    expect(inDialog.queryByRole('switch', { name: 'Pinned Orchestab tab' })).toBeNull();
-    expect(inDialog.queryByRole('switch', { name: 'Open Orchestab in new tabs' })).toBeNull();
-    expect(inDialog.queryByRole('heading', { name: 'Chrome' })).toBeNull();
-    // On the web nothing moves tabs to Inactive by itself: no delay, no exempt sites, no section left to show.
-    expect(inDialog.queryByRole('switch', { name: 'Move idle tabs to Inactive' })).toBeNull();
-    expect(inDialog.queryByText('Move to Inactive after')).toBeNull();
-    expect(inDialog.queryByText('Never sleep on')).toBeNull();
-    expect(inDialog.queryByRole('heading', { name: 'Tabs & memory' })).toBeNull();
-  });
-
   it('shows the Inactive delay and the exempt sites with the extension', async () => {
     const { inDialog } = await openSettings();
     expect((inDialog.getByRole('switch', { name: 'Move idle tabs to Inactive' }) as HTMLInputElement).checked).toBe(true);
@@ -343,15 +326,6 @@ describe('settings', () => {
     expect(inDialog.getByText('chrome://extensions/shortcuts')).toBeTruthy();
     await user.click(inDialog.getByRole('button', { name: 'Open shortcut settings' }));
     expect(host.sent.at(-1)).toEqual({ type: 'openUrl', url: 'chrome://extensions/shortcuts' });
-  });
-
-  it('without the extension, lists no shortcut only the extension has', async () => {
-    const { inDialog } = await openSettings(baseState(), (host) => {
-      host.capabilities = { sleep: false, liveTabs: false, chromeGroups: false, newTabOverride: false };
-    });
-    expect(inDialog.queryByText('Alt+Q')).toBeNull();
-    expect(inDialog.queryByText(/Alt\+Q/)).toBeNull();
-    expect(inDialog.getByText('Ctrl+K')).toBeTruthy();
   });
 
   it('with the extension, lists Alt+Q', async () => {

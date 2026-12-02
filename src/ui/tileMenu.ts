@@ -28,7 +28,6 @@ function destinations(state: AppState, tabs: Tab[], dispatch: (c: Command) => vo
 /** For one tab, or for several that act as one. */
 export function tileItems(host: Host, tabs: Tab[], dispatch: (c: Command) => void, createGroup: Ui['createGroup']): MenuItem[] {
   const state = host.getState();
-  const { sleep, liveTabs } = host.capabilities;
   const tabIds = tabs.map((t) => t.id);
   const single = tabs.length === 1 ? tabs[0]! : undefined;
   const sleepable = tabs.filter((t) => t.status === 'open' && (single || !t.active)).map((t) => t.id);
@@ -36,13 +35,13 @@ export function tileItems(host: Host, tabs: Tab[], dispatch: (c: Command) => voi
   const what = (n = tabs.length) => (single ? '' : n === 1 ? ' 1 tab' : ` ${n} tabs`);
   return [
     ...(single ? [{ label: 'Open', icon: SquareArrowOutUpRight, onSelect: () => dispatch({ type: 'openTab', tabId: single.id }) }] : []),
-    ...(sleep && liveTabs && sleepable.length > 0 ? [{
+    ...(sleepable.length > 0 ? [{
       label: `Sleep${what(sleepable.length)}`, icon: Moon, onSelect: () => dispatch({ type: 'sleepTabs', tabIds: sleepable }),
     }] : []),
-    ...(sleep ? [{
+    {
       label: 'Never sleep', icon: Coffee, checked: neverSleep,
       onSelect: () => dispatch({ type: 'setNeverSleep', tabIds, value: !neverSleep }),
-    }] : []),
+    },
     'separator',
     {
       label: `Pin${what()} to Frequent`, icon: Pin,
