@@ -268,6 +268,8 @@ test('Settings in the web version offer no sleep, idle-tab Inactive, Chrome grou
   await expect(settings.getByText('Never sleep on')).toHaveCount(0);
   await expect(settings.getByRole('heading', { name: 'Tabs & memory' })).toHaveCount(0);
   await expect(settings.getByRole('heading', { name: 'Chrome' })).toHaveCount(0);
+  await expect(settings.getByText('Ctrl+K')).toBeVisible();
+  await expect(settings.getByText(/Alt\+Q/)).toHaveCount(0); // the extension's shortcut
 });
 
 test('the web bundle has no extension code and loads by relative paths', async () => {

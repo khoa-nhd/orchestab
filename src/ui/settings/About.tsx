@@ -4,8 +4,9 @@ import { useDispatch, useHost } from '../useHost';
 
 const SHORTCUT_PAGE = 'chrome://extensions/shortcuts';
 
-const SHORTCUTS: [keys: string, what: string][] = [
-  ['Alt+Q', 'Open Orchestab, from any page'], ['Ctrl+K', 'Search tabs, links and the web'], ['F', 'Show or hide Frequent'],
+/** `extension`: only the extension has it. */
+const SHORTCUTS: [keys: string, what: string, extension?: true][] = [
+  ['Alt+Q', 'Open Orchestab, from any page', true], ['Ctrl+K', 'Search tabs, links and the web'], ['F', 'Show or hide Frequent'],
   ['Ctrl+Z', 'Undo the last close or move'], ['Delete', 'Close the focused tab'],
 ];
 
@@ -37,7 +38,7 @@ export function About() {
       <p className="setting-help">Everything stays on this computer. Orchestab sends nothing anywhere.</p>
       <p className="setting-subtitle">Keyboard shortcuts</p>
       <dl className="facts">
-        {SHORTCUTS.map(([keys, what]) => (
+        {SHORTCUTS.filter(([, , extension]) => !extension || capabilities.liveTabs).map(([keys, what]) => (
           <div key={keys} className="fact"><dt><kbd>{keys}</kbd></dt><dd>{what}</dd></div>
         ))}
       </dl>

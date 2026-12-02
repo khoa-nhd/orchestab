@@ -345,6 +345,20 @@ describe('settings', () => {
     expect(host.sent.at(-1)).toEqual({ type: 'openUrl', url: 'chrome://extensions/shortcuts' });
   });
 
+  it('without the extension, lists no shortcut only the extension has', async () => {
+    const { inDialog } = await openSettings(baseState(), (host) => {
+      host.capabilities = { sleep: false, liveTabs: false, chromeGroups: false, newTabOverride: false };
+    });
+    expect(inDialog.queryByText('Alt+Q')).toBeNull();
+    expect(inDialog.queryByText(/Alt\+Q/)).toBeNull();
+    expect(inDialog.getByText('Ctrl+K')).toBeTruthy();
+  });
+
+  it('with the extension, lists Alt+Q', async () => {
+    const { inDialog } = await openSettings();
+    expect(inDialog.getByText('Alt+Q')).toBeTruthy();
+  });
+
   it('Undo import puts the wallpaper picture back, or none if there was none', async () => {
     const before = png('before.png');
     memory.blob = before;
