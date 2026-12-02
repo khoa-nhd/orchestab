@@ -5,6 +5,9 @@ import { useAppState, useHost } from '../useHost';
 import { NumberField, Switch } from './fields';
 import { useSetSettings } from './useSettings';
 
+/** Whether anything moves tabs by itself here: on the web nothing does, so there is nothing to set. */
+export const hasTabSettings = ({ sleep, liveTabs }: { sleep: boolean; liveTabs: boolean }) => sleep || liveTabs;
+
 export function TabsMemory() {
   const { settings } = useAppState();
   const { capabilities } = useHost();

@@ -255,7 +255,7 @@ test('at 390 px the top bar fits and shows the whole workspace tab', async ({ co
   await expect(page.getByRole('heading', { name: 'Orchestab' })).toBeAttached(); // still named for screen readers
 });
 
-test('Settings in the web version offer no sleep, Chrome group sync, pinned tab or New Tab options', async ({ context, app }) => {
+test('Settings in the web version offer no sleep, idle-tab Inactive, Chrome group sync, pinned tab or New Tab options', async ({ context, app }) => {
   const page = await openApp(context, app.url);
   await page.getByRole('button', { name: 'Settings' }).click();
   const settings = page.getByRole('dialog', { name: 'Settings' });
@@ -264,6 +264,9 @@ test('Settings in the web version offer no sleep, Chrome group sync, pinned tab 
     await expect(settings.getByRole('switch', { name })).toHaveCount(0);
   }
   await expect(settings.getByText('Sleep after')).toHaveCount(0);
+  await expect(settings.getByRole('switch', { name: 'Move idle tabs to Inactive' })).toHaveCount(0);
+  await expect(settings.getByText('Never sleep on')).toHaveCount(0);
+  await expect(settings.getByRole('heading', { name: 'Tabs & memory' })).toHaveCount(0);
   await expect(settings.getByRole('heading', { name: 'Chrome' })).toHaveCount(0);
 });
 

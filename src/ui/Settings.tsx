@@ -5,7 +5,7 @@ import { About } from './settings/About';
 import { Appearance } from './settings/Appearance';
 import { Backup } from './settings/Backup';
 import { ChromeSection, hasChromeSettings } from './settings/ChromeSection';
-import { TabsMemory } from './settings/TabsMemory';
+import { hasTabSettings, TabsMemory } from './settings/TabsMemory';
 import { useHost } from './useHost';
 import './settings.css';
 
@@ -74,7 +74,7 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
         </header>
         <div className="settings-body">
           <Section title="Appearance"><Appearance /></Section>
-          <Section title="Tabs & memory"><TabsMemory /></Section>
+          {hasTabSettings(capabilities) && <Section title="Tabs & memory"><TabsMemory /></Section>}
           {hasChromeSettings(capabilities) && <Section title="Chrome"><ChromeSection /></Section>}
           <Section title="Backup"><Backup /></Section>
           <Section title="About"><About /></Section>

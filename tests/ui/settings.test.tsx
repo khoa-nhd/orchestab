@@ -158,7 +158,18 @@ describe('settings', () => {
     expect(inDialog.queryByRole('switch', { name: 'Pinned Orchestab tab' })).toBeNull();
     expect(inDialog.queryByRole('switch', { name: 'Open Orchestab in new tabs' })).toBeNull();
     expect(inDialog.queryByRole('heading', { name: 'Chrome' })).toBeNull();
+    // On the web nothing moves tabs to Inactive by itself: no delay, no exempt sites, no section left to show.
+    expect(inDialog.queryByRole('switch', { name: 'Move idle tabs to Inactive' })).toBeNull();
+    expect(inDialog.queryByText('Move to Inactive after')).toBeNull();
+    expect(inDialog.queryByText('Never sleep on')).toBeNull();
+    expect(inDialog.queryByRole('heading', { name: 'Tabs & memory' })).toBeNull();
+  });
+
+  it('shows the Inactive delay and the exempt sites with the extension', async () => {
+    const { inDialog } = await openSettings();
     expect((inDialog.getByRole('switch', { name: 'Move idle tabs to Inactive' }) as HTMLInputElement).checked).toBe(true);
+    expect(inDialog.getByText('Move to Inactive after')).toBeTruthy();
+    expect(inDialog.getByText('Never sleep on')).toBeTruthy();
   });
 
   it('shows and changes the Chrome settings when the host has them', async () => {
