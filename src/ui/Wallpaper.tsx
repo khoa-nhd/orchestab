@@ -31,7 +31,7 @@ function usePicture(wanted: boolean): string | undefined {
   return wanted ? url : undefined;
 }
 
-/** The picture or color behind the board, under a veil that keeps text readable. */
+/** The picture or color behind the board; a picture lies under a veil that keeps text readable (`dim`). */
 export function Wallpaper({ wallpaper, dim, panelOpacity }: { wallpaper: Settings['wallpaper']; dim: number; panelOpacity: number }) {
   const picture = usePicture(wallpaper.kind === 'image');
   const color = wallpaper.kind === 'color' && isHexColor(wallpaper.color) ? wallpaper.color : undefined;

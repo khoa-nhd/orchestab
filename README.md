@@ -69,7 +69,8 @@ analytics, no remote fonts and no third-party favicon service.
 ## Keyboard shortcuts
 
 - **Alt+Q**: open Orchestab. Change it at `chrome://extensions/shortcuts` if it clashes with other software.
-- **Ctrl+K**: command palette: open tabs, Inactive, Frequent, commands; otherwise a Google search or an address.
+- **Ctrl+K**: command palette: open tabs, Inactive, Frequent, commands, pages from history, past searches and Google's
+  suggestions (when on); otherwise a Google search or an address.
 - **/** (outside text fields): focus the search field on the start page.
 - **F** (outside text fields): open or close Frequent.
 - **Ctrl+T**: shows Orchestab. Clicking an open tab switches to it and closes the temporary tab; opening a link uses the
@@ -125,6 +126,11 @@ before any listener can attach, holds no console output from the extension. It d
 Checked by hand in real Chrome: **not yet checked by a person.** Each line says what to do and what you should see.
 
 - [ ] Search field: type the start of a site you visited; it completes in blue; Backspace removes the completion; Enter opens it.
+- [ ] Vietnamese Telex, with Unikey or EVKey and again with Windows' built-in Vietnamese Telex: in the search field type
+  "vie" where a visited site completes it, then "e". The field shows "viê".
+- [ ] Google suggestions in Vietnamese: type "việt" in the search field. The suggestions show proper Vietnamese text.
+- [ ] Wallpaper sliders: with a picture wallpaper, drag Wallpaper dimming and Panel opacity in Settings. The picture and
+  the panels change smoothly while you drag, and nothing jumps back.
 - [ ] Alt+Q: press it from any page. Orchestab opens, or switches to the tab it is already in.
 - [ ] Toolbar icon: click it. Same result as Alt+Q.
 - [ ] Ctrl+T with typing: press Ctrl+T, then type a word in the address bar and press Enter. You get a search or page
