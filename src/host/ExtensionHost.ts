@@ -1,6 +1,8 @@
 import { appStateSchema, fillSettings } from '../core/schema';
+import type { Remote } from '../core/suggest';
 import type { Answer, AppState, Command } from '../core/types';
 import type { Host } from './Host';
+import { fetchRemote } from './remoteSuggestions';
 
 const NOTICES_SEEN = 'noticesSeenAt'; // in localStorage, which all pages of the extension share
 const BEFORE_IMPORT = 'state.beforeImport'; // written by the engine; null once undone
@@ -106,6 +108,11 @@ export class ExtensionHost implements Host {
     } catch {
       return { notices: ['Orchestab was updated. Reload this page.'], refused: true };
     }
+  }
+
+  /** From this page directly: it may use chrome.history and fetch, no round trip to the worker. */
+  suggest(query: string, options: { google: boolean; signal: AbortSignal }): Promise<Remote> {
+    return fetchRemote(query, options, { history: (q) => chrome.history.search(q), fetch: (...args) => fetch(...args) });
   }
 
   faviconUrl(url: string, size: number): string {

@@ -1,3 +1,4 @@
+import type { Remote } from '../core/suggest';
 import type { Answer, AppState, Command } from '../core/types';
 
 /** What the interface knows about where it runs. */
@@ -13,6 +14,8 @@ export interface Host {
   onImportUndoable?(listener: (undoable: boolean) => void): () => void;
   /** Puts back the state the last import replaced. */
   undoImport?(): Promise<Answer>;
+  /** History pages, past searches and Google's suggestions for the query; rejects with an AbortError when `signal` aborts. */
+  suggest?(query: string, options: { google: boolean; signal: AbortSignal }): Promise<Remote>;
   currentWindowId?: number;
   mode: 'app' | 'newtab';
 }

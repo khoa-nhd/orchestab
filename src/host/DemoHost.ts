@@ -1,5 +1,6 @@
 import { apply, wasTakenIn } from '../core/apply';
 import { createInitialState } from '../core/defaults';
+import type { Remote } from '../core/suggest';
 import type { Answer, AppState, Command, Ctx, GroupColor, View } from '../core/types';
 import type { Host } from './Host';
 
@@ -50,6 +51,20 @@ export class DemoHost implements Host {
     const notices = this.run(command);
     for (const listener of [...this.listeners]) listener();
     return wasTakenIn(before, this.state, command) ? { notices } : { notices, refused: true };
+  }
+
+  /** Canned entries that contain the query, so the sections show without network or history. */
+  async suggest(query: string): Promise<Remote> {
+    const q = query.trim();
+    const now = Date.now();
+    return {
+      pages: [
+        { url: `https://example.com/${encodeURIComponent(q)}`, title: `${q} - Example guide`, visitCount: 6, lastVisitTime: now - 3_600_000 },
+        { url: `https://en.wikipedia.org/wiki/${encodeURIComponent(q)}`, title: `${q} - Wikipedia`, visitCount: 2, lastVisitTime: now - 86_400_000 },
+      ],
+      searches: [`${q} tutorial`],
+      google: [`${q} meaning`, `${q} near me`, `${q} 2026`],
+    };
   }
 
   faviconUrl = (url: string): string => `${new URL(url).origin}/favicon.ico`;

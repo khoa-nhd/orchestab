@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import type { Remote } from '../../src/core/suggest';
 import { apply, wasTakenIn } from '../../src/core/apply';
 import { createInitialState, DEFAULT_VIEW } from '../../src/core/defaults';
 import type { AppState, BoardName, Command, Group, Id, Link, Tab, Widget } from '../../src/core/types';
@@ -16,6 +17,8 @@ export interface FakeHost extends Host {
   /** Delivers a notice from the background. */
   notify(message: string): void;
   faviconUrl: ReturnType<typeof vi.fn<(url: string, size: number) => string>>;
+  /** Resolves empty lists unless a test overrides it. */
+  suggest: ReturnType<typeof vi.fn<(query: string, options: { google: boolean; signal: AbortSignal }) => Promise<Remote>>>;
   /** What an import replaced, as the engine keeps it; null once undone. */
   beforeImport: AppState | null;
 }
@@ -69,6 +72,7 @@ export function fakeHost(initial: AppState): FakeHost {
       if (result.state !== state) write(result.state);
       return wasTakenIn(before, result.state, command) ? { notices: host.answer } : { notices: host.answer, refused: true };
     },
+    suggest: vi.fn(async () => ({ pages: [], searches: [], google: [] })),
     faviconUrl: vi.fn((url: string, size: number) => `icon:${size}:${url}`),
     change: (edit) => {
       const next = structuredClone(state);
