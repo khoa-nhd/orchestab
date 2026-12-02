@@ -135,3 +135,21 @@ test('the theme setting decides, "system" follows the browser', async ({ browser
   // The Vietnamese letters come from a file of their own.
   expect(await app.evaluate(async () => (await document.fonts.load("13px 'Inter Variable'", 'Đườ')).length)).toBe(2);
 });
+
+test('at 390 px the top bar fits and shows the whole workspace tab', async ({ browser_: b }) => {
+  const app = await b.openApp();
+  await app.setViewportSize({ width: 390, height: 800 });
+  const tab = app.locator('.workspace-tab', { hasText: 'Main' });
+  const fit = await tab.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const strip = el.closest('.workspace-strip')!.getBoundingClientRect();
+    const bar = el.closest('header')!;
+    return {
+      whole: el.scrollWidth <= el.clientWidth && box.left >= strip.left && box.right <= strip.right + 0.5,
+      barFits: bar.scrollWidth <= bar.clientWidth,
+    };
+  });
+  expect(fit).toEqual({ whole: true, barFits: true });
+  for (const name of ['Search', 'Frequent', 'Settings', 'New workspace']) await expect(app.getByRole('button', { name, exact: true })).toBeVisible();
+  await expect(app.getByRole('heading', { name: 'Orchestab' })).toBeAttached(); // still named for screen readers
+});

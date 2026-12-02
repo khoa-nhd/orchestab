@@ -9,7 +9,6 @@ export interface Ui {
   frequentOpen: boolean; setFrequentOpen: (open: boolean) => void;
   settingsOpen: boolean; setSettingsOpen: (open: boolean) => void;
   paletteOpen: boolean; setPaletteOpen: (open: boolean) => void;
-  /** The steps to install the extension, on the web version. */
   /** Whether the name of a new workspace is being entered. */
   addingWorkspace: boolean; setAddingWorkspace: (adding: boolean) => void;
   /** The group whose name is being edited. */
