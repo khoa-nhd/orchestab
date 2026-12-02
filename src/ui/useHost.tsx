@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
-import type { Answer, AppState, Command } from '../core/types';
+import type { Answer, AppState, Command, Id } from '../core/types';
 import type { OptimisticHost } from './optimistic';
 import { useToast } from './Toasts';
 
@@ -44,6 +44,21 @@ export function useSave(): (command: Command) => Promise<boolean> {
   return useCallback((command: Command) => (
     report(host.dispatch(command), toast, 'That could not be saved. Please try again.')
   ), [host, toast]);
+}
+
+/** Moves every tab of a workspace to Inactive and says how many went. */
+export function useStashWorkspace(): (id: Id) => Promise<void> {
+  const host = useHost();
+  const dispatch = useDispatch();
+  const toast = useToast();
+  return useCallback(async (id: Id) => {
+    const state = host.getState();
+    const panels = state.workspaces[id]?.boards.tabs.flat() ?? [];
+    const count = panels.reduce((n, p) => n + (p.kind === 'group' ? state.groups[p.id]?.tabIds.length ?? 0 : 0), 0);
+    if (await dispatch({ type: 'stashWorkspace', id }) && count > 0) {
+      toast(`Moved ${count} ${count === 1 ? 'tab' : 'tabs'} to Inactive`);
+    }
+  }, [host, dispatch, toast]);
 }
 
 /** Like useDispatch; the outcome is shown before the host has it. */

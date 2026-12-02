@@ -47,6 +47,25 @@ describe('top bar', () => {
     expect(host.sent[1]).toEqual({ type: 'renameWorkspace', id: 'w2', name: 'Rest' });
   });
 
+  it('moving a workspace to Inactive says how many tabs went, and nothing when none did', async () => {
+    const s = baseState();
+    addWorkspace(s, 'w2', 'Side');
+    addTab(s, 'w2-u', 't1');
+    addTab(s, 'w2-u', 't2', { status: 'ghost', chromeTabId: undefined, windowId: undefined });
+    addWorkspace(s, 'w3', 'Empty');
+    const { user } = renderApp(s);
+    const stash = async (name: string) => {
+      await user.pointer({ keys: '[MouseRight]', target: screen.getByRole('button', { name }) });
+      await user.click(item('Move all tabs to Inactive'));
+    };
+    const said = () => [...document.querySelectorAll('.toasts [data-toast] span')].map((t) => t.textContent);
+    await stash('Side');
+    expect(said()).toEqual(['Moved 2 tabs to Inactive']);
+    await stash('Empty');
+    await stash('Side'); // nothing left there
+    expect(said()).toEqual(['Moved 2 tabs to Inactive']);
+  });
+
   it('Frequent starts closed on every mount; its button, search and settings toggle', async () => {
     const { user, unmount } = renderApp(baseState());
     for (const name of ['Frequent', 'Search', 'Settings']) {

@@ -164,6 +164,21 @@ describe('what it does', () => {
     await user.keyboard('{Escape}');
   });
 
+  it('moving this workspace to Inactive says how many tabs went', async () => {
+    const s = filled();
+    addTab(s, 'u1', 'g', { title: 'Ghost', status: 'ghost', chromeTabId: undefined, windowId: undefined });
+    addTab(s, 'u1', 'z', { title: 'Parked', status: 'inactive', chromeTabId: undefined, windowId: undefined });
+    s.groups.u1!.tabIds = ['g'];
+    s.workspaces.w1!.inactiveTabIds = ['z'];
+    const { host } = renderApp(s);
+    ctrlK();
+    type('Move this workspace');
+    key('Enter');
+    await act(async () => {});
+    expect(host.sent).toEqual([{ type: 'stashWorkspace', id: 'w1' }]);
+    expect([...document.querySelectorAll('.toasts [data-toast] span')].map((t) => t.textContent)).toEqual(['Moved 4 tabs to Inactive']);
+  });
+
   it('without sleep there is no command for it', () => {
     renderApp(filled(), (h) => { h.capabilities = { ...h.capabilities, sleep: false }; });
     ctrlK();

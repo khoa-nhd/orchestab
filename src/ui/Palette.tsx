@@ -9,7 +9,7 @@ import type { AppState } from '../core/types';
 import { useDragStore } from './dnd/dragStore';
 import { Favicon } from './Favicon';
 import { isOverlayOpen } from './shortcuts';
-import { useAppState, useDispatch, useHost } from './useHost';
+import { useAppState, useDispatch, useHost, useStashWorkspace } from './useHost';
 import { useUi } from './useUi';
 
 const ICONS: Record<string, LucideIcon> = {
@@ -39,6 +39,7 @@ function OpenPalette({ close }: { close: () => void }) {
   const host = useHost();
   const state = useAppState();
   const dispatch = useDispatch();
+  const stashWorkspace = useStashWorkspace();
   const ui = useUi();
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -64,6 +65,10 @@ function OpenPalette({ close }: { close: () => void }) {
 
   const run = ({ command }: SearchResult) => {
     close();
+    if (command.type === 'stashWorkspace') {
+      void stashWorkspace(command.id);
+      return;
+    }
     if (command.type !== 'ui') {
       void dispatch(command);
       return;

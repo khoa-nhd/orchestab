@@ -5,7 +5,7 @@ import { menuPoint, useMenu } from './ContextMenu';
 import { boxOf, placeOn, useDropTarget, useIsDragged, type Resolve } from './dnd/dragStore';
 import { insertionAt, lineBeside } from './dnd/insertion';
 import { InlineInput } from './InlineInput';
-import { useAppState, useDispatch } from './useHost';
+import { useAppState, useDispatch, useStashWorkspace } from './useHost';
 import { useUi } from './useUi';
 
 /** Lets an ordinary mouse wheel move a strip sideways. */
@@ -38,6 +38,7 @@ const onWorkspaces: Resolve = (point, item, hit) => {
 export function WorkspaceTabs() {
   const { workspaces, workspaceOrder, activeWorkspaceId } = useAppState();
   const dispatch = useDispatch();
+  const stashWorkspace = useStashWorkspace();
   const ui = useUi();
   const openMenu = useMenu();
   const [renaming, setRenaming] = useState<Id | null>(null);
@@ -55,7 +56,7 @@ export function WorkspaceTabs() {
       label: name, at: menuPoint(e), opener: e.currentTarget,
       items: [
         { label: 'Rename', icon: Pencil, onSelect: () => setRenaming(id) },
-        { label: 'Move all tabs to Inactive', icon: Archive, onSelect: () => dispatch({ type: 'stashWorkspace', id }) },
+        { label: 'Move all tabs to Inactive', icon: Archive, onSelect: () => void stashWorkspace(id) },
         'separator',
         {
           label: 'Delete workspace', icon: Trash2, danger: true, disabled: workspaceOrder.length < 2,
