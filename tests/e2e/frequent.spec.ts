@@ -237,6 +237,7 @@ ${links}
 
 test('closed, nothing in Frequent is reached with Tab; the F key and motion', async ({ browser_: b }) => {
   const app = await b.openApp();
+  await expect(region(app)).toBeAttached(); // the board, and with it the F key, comes a moment after the top bar
   await app.keyboard.press('f');
   await expect(toggle(app)).toHaveAttribute('aria-expanded', 'true');
   await expect(app.getByRole('region', { name: 'Frequent' })).toBeVisible();

@@ -35,7 +35,8 @@ each window (on by default).
 Your data is kept by Chrome under the extension's id, and for an unpacked extension that id comes from the folder's
 path. So **keep the same folder**:
 
-1. Close nothing; just replace the files in the existing folder with the files from the new zip.
+1. Delete the old files in the folder (keep the folder itself), then copy in the new ones from the zip. Files that stay from an
+   older version can break the new one.
 2. Open `chrome://extensions` and press the **Reload** (circular arrow) button on the Orchestab card.
 
 If you load the new version from a different folder, Chrome treats it as a different extension with empty data. In that
@@ -151,8 +152,13 @@ in `package.json` and in `public/manifest.json` (a test checks they are equal), 
 
 ## Verified
 
-Automated: type check, unit tests, the end-to-end suite in Playwright's Chromium, and a test that unzips the packaged
-extension and loads it with no errors.
+Automated: type check, unit tests, the end-to-end suite in Playwright's Chromium, and a release test. The release test builds the
+package, unzips it into a temporary folder and loads it in Chromium with a new profile. It checks that the zip has
+`manifest.json` at its root and the same version as `package.json`; that the service worker starts and reports the
+right version with no `chrome.runtime.lastError`; that the app page renders; that the worker, the page and the
+browser report no console errors, uncaught errors or page errors; and that Chrome's own log, which covers the start-up
+before any listener can attach, holds no console output from the extension. It does not read the error list on
+`chrome://extensions` itself.
 
 Checked by hand in real Chrome: **not yet checked by a person.** Each line says what to do and what you should see.
 

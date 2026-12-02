@@ -95,10 +95,15 @@ describe('dropping in Frequent', () => {
       expect(mark()).toBeNull();
     }
     await moveTo(linkButton('one'));
+    // The sensor swallows clicks for 50 ms after the drop. On a slow machine that passes before the click below, so time stands still.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await release();
+    await vi.advanceTimersByTimeAsync(1);
     expect(host.sent).toEqual([{ type: 'moveLink', linkId: 'three', fromWidgetId: 'Work', toWidgetId: 'Daily', index: 1 }]);
     fireEvent.click(linkButton('three')); // the end of a drag opens nothing
     expect(host.sent).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(60);
+    vi.useRealTimers();
     await settleDrag();
     await pick(linkButton('two')); // third by now
     await moveTo(linkButton('one'));

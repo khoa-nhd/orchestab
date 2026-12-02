@@ -75,11 +75,14 @@ test.describe('release', () => {
       await writeFile(target, entry.data);
     }
     const extension = path.join(folder, 'ext');
+    const log = path.join(folder, 'chrome.log');
     const context = await chromium.launchPersistentContext(path.join(folder, 'profile'), {
       channel: 'chromium', headless: true,
-      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+      args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--enable-logging', `--log-file=${log}`],
     });
     try {
+      // Chrome writes everything the pages and the worker print to its log from the first moment on, so a start-up error
+      // that comes before any listener can be attached is in it. The listeners tell the same of what comes after.
       const errors: string[] = [];
       context.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
       context.on('weberror', (e) => errors.push(String(e.error())));
@@ -87,15 +90,19 @@ test.describe('release', () => {
       const origin = worker.url().replace('/background.js', '');
       const info = await worker.evaluate(() => ({ version: chrome.runtime.getManifest().version, lastError: chrome.runtime.lastError?.message ?? null }));
       expect(info).toEqual({ version, lastError: null });
-      const app = context.pages().find((p) => p.url() === `${origin}/app.html`) ?? await context.newPage();
+      const app = await context.newPage();
       app.on('pageerror', (e) => errors.push(String(e)));
       await app.goto(`${origin}/app.html`);
       await expect(app.getByRole('heading', { name: 'Orchestab' })).toBeVisible();
       expect(errors).toEqual([]);
+      await worker.evaluate(() => console.error('probe')); // proves that the log sees the worker
       const pinned = await worker.evaluate(async () => (await chrome.tabs.query({ pinned: true })).map((t) => t.id!));
       await worker.evaluate((ids) => chrome.tabs.remove(ids), pinned); // Chrome would reopen it blocked at the next launch
     } finally {
       await context.close();
     }
+    const printed = (await readFile(log, 'utf8')).split(/\r?\n/).filter((line) => line.includes(':CONSOLE'));
+    expect(printed).toHaveLength(1);
+    expect(printed[0]).toContain('"probe"');
   });
 });

@@ -75,11 +75,10 @@ test('mouse: move a tile between groups, to empty space, and to a workspace tab;
   await dragTo(app, tile(app, 'one'), app.getByRole('button', { name: 'Side' }));
   await expect(tilesIn(app, 'Right')).toHaveText(['three']);
   expect(await b.worker.evaluate(() => chrome.tabs.query({ active: true }).then((t) => t.some((x) => x.title === 'one')))).toBe(false); // no click
-  // The drop re-renders the workspace tabs; a click that lands in that moment is lost, so it is repeated until it counts.
-  await expect(async () => {
-    await app.getByRole('button', { name: 'Side' }).click();
-    expect((await b.state())!.activeWorkspaceId).not.toBe(main);
-  }).toPass();
+  // dnd-kit cancels any click for 50 ms after a drag ends (core.esm.js: setTimeout(documentListeners.removeAll, 50)).
+  // A person cannot click that fast; Playwright can, and then the click never reaches the tab (no selectWorkspace is sent).
+  await app.waitForTimeout(100);
+  await app.getByRole('button', { name: 'Side' }).click();
   await expect(tilesIn(app, 'Ungrouped')).toHaveText(['one']);
   await app.getByRole('button', { name: 'Main' }).click();
 
