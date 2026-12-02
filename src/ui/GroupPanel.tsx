@@ -92,7 +92,7 @@ function Panel({ group, tabs, exemptDomains, welcome = false }: Props) {
         </ul>
       ) : !adding && (welcome ? (
         <p className="panel-empty panel-welcome">
-          <span>Open a site with +, import your bookmarks, or install the extension to see every tab here.</span>
+          <span>Open a page to start, import your bookmarks, or install the extension to see every tab here.</span>
           <button className="link-button" onClick={add}>Open a page</button>
           <ImportBookmarks workspaceId={group.workspaceId} link />
           <button className="link-button" onClick={() => ui.setInstallHelpOpen(true)}>Install the extension</button>

@@ -67,7 +67,7 @@ describe('install banner', () => {
 });
 
 describe('first run on the web', () => {
-  const empty = () => screen.getByText(/Open a site with \+, import your bookmarks, or install the extension/);
+  const empty = () => screen.getByText(/Open a page to start, import your bookmarks, or install the extension/);
 
   it('suggests opening a site, importing bookmarks or installing the extension', async () => {
     zipThere(false);

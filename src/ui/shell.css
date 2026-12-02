@@ -91,3 +91,17 @@
   .search-button { width: 32px; padding: 0; justify-content: center; }
   .search-button span, .button.quiet span { display: none; }
 }
+
+/* A phone: the workspaces need the room more than the name and the clock. The name stays for screen readers. */
+@media (max-width: 520px) {
+  .wordmark {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .clock { display: none; }
+  .topbar .button.quiet { padding: 0 8px; }
+}

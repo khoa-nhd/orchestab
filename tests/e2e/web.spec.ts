@@ -213,7 +213,7 @@ test('addresses other than http and https are not opened', async ({ context, app
 
 test('install banner: what the extension adds, the steps, the download only when it is there', async ({ context, app }) => {
   const page = await openApp(context, app.url);
-  await expect(page.getByText(/Open a site with \+, import your bookmarks, or install the extension/)).toBeVisible();
+  await expect(page.getByText(/Open a page to start, import your bookmarks, or install the extension/)).toBeVisible();
   const banner = page.getByRole('region', { name: 'Install the extension' });
   await expect(banner).toContainText('switch back to any open tab');
 
@@ -235,6 +235,36 @@ test('install banner: what the extension adds, the steps, the download only when
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Orchestab' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Install the extension' })).toHaveCount(0);
+});
+
+test('at 390 px the top bar fits and shows the whole workspace tab', async ({ context, app }) => {
+  const page = await openApp(context, app.url);
+  await page.setViewportSize({ width: 390, height: 800 });
+  const tab = page.locator('.workspace-tab', { hasText: 'Main' });
+  const fit = await tab.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const strip = el.closest('.workspace-strip')!.getBoundingClientRect();
+    const bar = el.closest('header')!;
+    return {
+      whole: el.scrollWidth <= el.clientWidth && box.left >= strip.left && box.right <= strip.right + 0.5,
+      barFits: bar.scrollWidth <= bar.clientWidth,
+    };
+  });
+  expect(fit).toEqual({ whole: true, barFits: true });
+  for (const name of ['Search', 'Frequent', 'Settings', 'New workspace']) await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Orchestab' })).toBeAttached(); // still named for screen readers
+});
+
+test('Settings in the web version offer no sleep, Chrome group sync, pinned tab or New Tab options', async ({ context, app }) => {
+  const page = await openApp(context, app.url);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const settings = page.getByRole('dialog', { name: 'Settings' });
+  await expect(settings.getByRole('heading', { name: 'Backup' })).toBeVisible();
+  for (const name of ['Put idle tabs to sleep', 'Sync Chrome tab groups', 'Pinned Orchestab tab', 'Open Orchestab in new tabs']) {
+    await expect(settings.getByRole('switch', { name })).toHaveCount(0);
+  }
+  await expect(settings.getByText('Sleep after')).toHaveCount(0);
+  await expect(settings.getByRole('heading', { name: 'Chrome' })).toHaveCount(0);
 });
 
 test('the web bundle has no extension code and loads by relative paths', async () => {
