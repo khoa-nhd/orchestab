@@ -13,11 +13,15 @@ It comes in two builds from one codebase:
 - The **extension** has every feature. It is installed by hand ("Load unpacked"); it is not in the Chrome Web Store.
 - The **web version** is a plain page with fewer powers. See "Web version" below.
 
+Try the web version at <https://khoa-nhd.github.io/orchestab/>. Download the extension from
+[Releases](https://github.com/khoa-nhd/orchestab/releases/latest).
+
 Orchestab is for desktop Chrome 140 or newer. The interface is in English only.
 
 ## Install the extension
 
-1. Get `orchestab-extension-<version>.zip` (from the release, or from `npm run package`, which puts it in `release/`).
+1. Get `orchestab-extension-<version>.zip` from [Releases](https://github.com/khoa-nhd/orchestab/releases/latest), or
+   build it with `npm run package`, which puts it in `release/`.
 2. Unzip it into a folder you will keep, for example `Documents\Orchestab`. Chrome reads the extension from that folder
    every time it starts, so do not delete or move it afterwards.
 3. Open `chrome://extensions` and turn on **Developer mode** (top right).
@@ -43,6 +47,11 @@ If you load the new version from a different folder, Chrome treats it as a diffe
 case use the backup route below.
 
 ## Web version
+
+The published copy is at <https://khoa-nhd.github.io/orchestab/>. Every push to `main` rebuilds it through
+`.github/workflows/pages.yml`, which runs the type check and unit tests first, then `npm run package`, and publishes
+`dist/web` with the extension zip beside it. To host it elsewhere, run `npm run package` and upload `dist/web` as static
+files to any host (Netlify, Vercel, Cloudflare Pages, your own server).
 
 `npm run build:web` puts the web version in `dist/web`. It uses relative paths, so the folder works from any server
 and any path on it. It holds no extension code.
