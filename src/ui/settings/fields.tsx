@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 /** A setting that is on or off, with a line about what it does. */
 export function Switch({ label, help, checked, onChange }: {
@@ -62,19 +62,51 @@ export function NumberField({ label, unit, value, min, max, disabled, onCommit }
   );
 }
 
-/** A whole number on a slider, reported while it is dragged so the page shows the change live. */
-export function RangeField({ label, unit, value, min, max, onChange }: {
-  label: string; unit: string; value: number; min: number; max: number; onChange: (value: number) => void;
+/**
+ * A whole number on a slider. While it is dragged the slider keeps its own value and `onPreview` shows it on the page;
+ * it is taken once, on the input's change event (the pointer let go, or an arrow key). The slider then shows its own
+ * value until the stored one catches up, so older stored values arriving meanwhile do not make it jump back.
+ */
+export function RangeField({ label, unit, value, min, max, onPreview, onCommit }: {
+  label: string; unit: string; value: number; min: number; max: number;
+  onPreview: (value: number) => void; onCommit: (value: number) => void;
 }) {
+  const [draft, setDraft] = useState<{ value: number; taken: boolean } | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const latest = useRef({ value, onCommit });
+  latest.current = { value, onCommit };
+  // The stored value caught up, or changed elsewhere after it was taken: the draft yields to it.
+  useEffect(() => {
+    setDraft((d) => (d && (d.value === value || d.taken) ? null : d));
+  }, [value]);
+  // React's onChange is the native input event; the native change event comes once, at the end of a drag.
+  useEffect(() => {
+    const el = input.current!;
+    const onRelease = () => {
+      const n = Number(el.value);
+      if (n === latest.current.value) setDraft(null);
+      else {
+        setDraft({ value: n, taken: true });
+        latest.current.onCommit(n);
+      }
+    };
+    el.addEventListener('change', onRelease);
+    return () => el.removeEventListener('change', onRelease);
+  }, []);
+  const shown = draft?.value ?? value;
   return (
     <label className="setting setting-range">
       <span className="setting-label">{label}</span>
       <input
-        type="range" className="range-input" min={min} max={max} step={1} value={value}
-        aria-label={label} aria-valuetext={`${value}${unit}`}
-        onChange={(e) => onChange(Number(e.target.value))}
+        ref={input} type="range" className="range-input" min={min} max={max} step={1} value={shown}
+        aria-label={label} aria-valuetext={`${shown}${unit}`}
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          setDraft({ value: n, taken: false });
+          onPreview(n);
+        }}
       />
-      <span className="setting-unit" aria-hidden="true">{`${value}${unit}`}</span>
+      <span className="setting-unit" aria-hidden="true">{`${shown}${unit}`}</span>
     </label>
   );
 }

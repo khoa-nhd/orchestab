@@ -14,6 +14,8 @@ const ACCENTS: { name: string; color: string }[] = [
   { name: 'Pink', color: '#ec6cb9' }, { name: 'Violet', color: '#a371f7' },
 ];
 const DEFAULT_COLOR = '#2a3140';
+/** Where Wallpaper puts the veil and panel strength: a slider shows its value there while it is dragged. */
+const root = () => document.documentElement.style;
 
 export function Appearance() {
   const { settings } = useAppState();
@@ -47,10 +49,16 @@ export function Appearance() {
       </fieldset>
       <WallpaperSetting wallpaper={settings.wallpaper} set={set} />
       {settings.wallpaper.kind === 'image' && (
-        <RangeField label="Wallpaper dimming" unit="%" value={settings.wallpaperDim} min={0} max={90} onChange={(wallpaperDim) => set({ wallpaperDim })} />
+        <RangeField
+          label="Wallpaper dimming" unit="%" value={settings.wallpaperDim} min={0} max={90}
+          onPreview={(dim) => root().setProperty('--wallpaper-alpha', String(dim / 100))} onCommit={(wallpaperDim) => set({ wallpaperDim })}
+        />
       )}
       {settings.wallpaper.kind !== 'none' && (
-        <RangeField label="Panel opacity" unit="%" value={settings.panelOpacity} min={40} max={100} onChange={(panelOpacity) => set({ panelOpacity })} />
+        <RangeField
+          label="Panel opacity" unit="%" value={settings.panelOpacity} min={40} max={100}
+          onPreview={(opacity) => root().setProperty('--panel-opacity', `${opacity}%`)} onCommit={(panelOpacity) => set({ panelOpacity })}
+        />
       )}
       <Choice
         label="Columns" value={settings.columns} onChange={(columns) => set({ columns })}

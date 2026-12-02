@@ -284,6 +284,36 @@ describe('settings', () => {
     expect(host.getState().settings.wallpaperDim).toBe(20);
   });
 
+  it('dragging a slider previews on the root and dispatches once, on release, with the final value', async () => {
+    memory.blob = png();
+    const state = baseState();
+    state.settings.wallpaper = { kind: 'image' };
+    const { host, inDialog } = await openSettings(state);
+    await waitFor(() => expect(document.documentElement.dataset.wallpaper).toBe('image'));
+    const root = document.documentElement.style;
+    const dim = inDialog.getByRole<HTMLInputElement>('slider', { name: 'Wallpaper dimming' });
+    for (const value of ['50', '40', '30', '25']) fireEvent.input(dim, { target: { value } });
+    expect(settingsSent(host.sent)).toEqual([]);
+    expect(dim.value).toBe('25');
+    expect(dim.getAttribute('aria-valuetext')).toBe('25%');
+    expect(root.getPropertyValue('--wallpaper-alpha')).toBe('0.25');
+    fireEvent.change(dim, { target: { value: '25' } }); // released
+    expect(settingsSent(host.sent)).toEqual([{ type: 'updateSettings', patch: { wallpaperDim: 25 } }]);
+    expect(host.getState().settings.wallpaperDim).toBe(25);
+    expect(dim.value).toBe('25');
+    expect(root.getPropertyValue('--wallpaper-alpha')).toBe('0.25');
+
+    const panels = inDialog.getByRole<HTMLInputElement>('slider', { name: 'Panel opacity' });
+    for (const value of ['90', '80', '70']) fireEvent.input(panels, { target: { value } });
+    expect(settingsSent(host.sent)).toHaveLength(1);
+    expect(root.getPropertyValue('--panel-opacity')).toBe('70%');
+    fireEvent.change(panels, { target: { value: '70' } });
+    expect(settingsSent(host.sent)).toEqual([
+      { type: 'updateSettings', patch: { wallpaperDim: 25 } }, { type: 'updateSettings', patch: { panelOpacity: 70 } },
+    ]);
+    expect(panels.value).toBe('70');
+  });
+
   it('a colour wallpaper shows only panel opacity; no wallpaper shows neither', async () => {
     const state = baseState();
     state.settings.wallpaper = { kind: 'color', color: '#203040' };
