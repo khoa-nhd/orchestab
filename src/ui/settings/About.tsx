@@ -35,7 +35,7 @@ export function About() {
   return (
     <>
       <p className="setting-label">{`Version ${__APP_VERSION__}`}</p>
-      <p className="setting-help">Everything stays on this computer. Orchestab sends nothing anywhere.</p>
+      <p className="setting-help">Your data stays on this computer. With Google suggestions on, what you type in the search field or palette is sent to Google; nothing else is sent.</p>
       <p className="setting-subtitle">Keyboard shortcuts</p>
       <dl className="facts">
         {SHORTCUTS.map(([keys, what]) => (
