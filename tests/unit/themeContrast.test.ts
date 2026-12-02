@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { over } from '../../src/ui/contrast';
 
 const css = readFileSync('src/ui/theme.css', 'utf8');
 
@@ -37,5 +38,21 @@ describe('theme', () => {
   ])('%s on %s has a contrast of at least 4.5:1', (front, back) => {
     const [f, b] = [token(front), token(back)];
     for (const i of [0, 1] as const) expect(contrast(f[i], b[i])).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('wallpaper', () => {
+  const [, lightDim, darkDim] = /--wallpaper-dim: light-dark\(rgba\(247, 247, 248, (\.\d+)\), rgba\(11, 12, 15, (\.\d+)\)\)/.exec(css)!;
+  const [, opacity] = /--panel-opacity: (\d+)%/.exec(css)!;
+
+  // Whatever the picture: black, white or anything between.
+  it.each(['#000000', '#ffffff', '#808080', '#ff0000', '#0000ff'])('keeps text at 4.5:1 over a wallpaper of %s', (picture) => {
+    for (const [i, dim] of [[0, lightDim], [1, darkDim]] as const) {
+      const page = over(token('bg')[i], Number(dim), picture);
+      const panel = over(token('panel')[i], Number(opacity) / 100, page);
+      expect(contrast(token('text')[i], page)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(token('text')[i], panel)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(token('muted')[i], panel)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

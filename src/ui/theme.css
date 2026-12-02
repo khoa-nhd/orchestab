@@ -16,6 +16,11 @@
   --hover: light-dark(rgba(0, 0, 0, .045), rgba(255, 255, 255, .06));
   --pressed: light-dark(rgba(0, 0, 0, .08), rgba(255, 255, 255, .1));
   --shadow: 0 1px 2px light-dark(rgba(0, 0, 0, .06), rgba(0, 0, 0, .3)), 0 12px 32px light-dark(rgba(0, 0, 0, .14), rgba(0, 0, 0, .5));
+  --accent-ring: #7c8cff; /* the accent where it marks something on the page: at least 3:1 there */
+  --on-accent: #000000; /* text on the accent */
+  /* Over a wallpaper: a veil that keeps text readable on the page, and panels that let a little of it through. */
+  --wallpaper-dim: light-dark(rgba(247, 247, 248, .8), rgba(11, 12, 15, .72));
+  --panel-opacity: 94%;
   --topbar-height: 48px;
   --radius-panel: 10px;
   --radius-tile: 7px;
@@ -75,7 +80,7 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-ring);
   outline-offset: 1px;
 }
 
@@ -138,9 +143,9 @@ svg { flex: none; stroke-width: 1.75; }
   min-width: 0;
   height: 28px;
   padding: 0 8px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--accent-ring);
   border-radius: var(--radius-tile);
-  outline: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--accent-ring) 30%, transparent);
   outline-offset: 0;
   background: var(--bg);
 }

@@ -13,13 +13,31 @@ function hostOf(url: string): string | undefined {
   }
 }
 
+const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/**
+ * The domain someone means by what they typed: "https://www.GitHub.com/x" is "github.com". Undefined when it is none.
+ * Lower case, without scheme, path, port or a leading "www.".
+ */
+export function normalizeDomain(input: string): string | undefined {
+  let text = input.trim().toLowerCase();
+  const scheme = /^([a-z][a-z0-9+.-]*):/.exec(text);
+  if (scheme && !/^\d+$/.test(text.slice(scheme[0].length).split(/[/?#]/)[0] ?? '')) {
+    if (!text.startsWith(`${scheme[0]}//`)) return undefined; // javascript:, mailto: and the like
+    text = text.slice(scheme[0].length + 2);
+  }
+  text = text.split(/[/?#]/)[0]!.replace(/:\d*$/, '').replace(/^www\./, '');
+  const labels = text.split('.');
+  return text.length <= 253 && labels.every((l) => LABEL.test(l)) ? text : undefined;
+}
+
 /** True when the site, or one it is part of, is in the list. */
 export function isExemptDomain(domains: string[], url: string): boolean {
   const host = hostOf(url);
   if (host === undefined) return false;
   return domains.some((entry) => {
-    const d = entry.trim().toLowerCase();
-    return d !== '' && (host === d || host.endsWith(`.${d}`));
+    const d = normalizeDomain(entry);
+    return d !== undefined && (host === d || host.endsWith(`.${d}`));
   });
 }
 

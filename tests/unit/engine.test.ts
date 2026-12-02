@@ -816,6 +816,29 @@ describe('replaceState', () => {
     expect(notices).toHaveLength(1);
     expect(w.state()).toEqual(before);
   });
+
+  it('undoes an import once: the state before it comes back, its tabs reconnected, and no tab is opened', async () => {
+    const w = await started((api) => { api.add(1, { url: 'https://a.test/', active: true }); api.add(1, { url: 'https://b.test/' }); });
+    await w.dispatch({ type: 'createGroup', workspaceId: 'w1', title: 'Mine' });
+    const before = structuredClone(w.state());
+    await w.dispatch({ type: 'replaceState', state: withTiles(initial(), { id: 'z', groupId: 'g1' }) });
+    expect(Object.values(w.state().groups).map((g) => g.title)).not.toContain('Mine');
+    const created = w.count('createTab');
+
+    expect(await w.engine.undoImport()).toEqual({ notices: [] });
+    expect(Object.values(w.state().groups).map((g) => g.title).sort()).toEqual(['Mine', 'Ungrouped']);
+    expect(w.state().workspaces).toEqual(before.workspaces);
+    const live = (s: AppState) => Object.values(s.tabs).filter((t) => t.status === 'open').map((t) => [t.id, t.chromeTabId]);
+    expect(live(w.state())).toEqual(live(before));
+    expect(w.state().tabs.z).toBeUndefined();
+    expect(w.count('createTab')).toBe(created);
+    expect(w.storage.local.data['state.beforeImport']).toBeNull();
+    checkInvariants(w.state());
+
+    const again = await w.engine.undoImport();
+    expect(again).toEqual({ notices: ['There is no import to undo'], refused: true });
+    expect(w.state().workspaces).toEqual(before.workspaces);
+  });
 });
 
 describe('a worker that is killed', () => {

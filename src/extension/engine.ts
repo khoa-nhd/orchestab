@@ -19,6 +19,7 @@ const CLOSING = 5_000;
 const SYNC_ROUNDS = 3;
 const MAX_NOTICES = 5;
 const REPEAT = 60 * 60_000;
+export const BEFORE_IMPORT = 'state.beforeImport'; // null once undone
 
 /** What the engine remembers for one browser session, in chrome.storage.session. */
 interface Session {
@@ -135,6 +136,21 @@ export class Engine {
   async dispatch(command: Command, sender?: Ctx['sender']): Promise<Answer> {
     const outcome = { stored: false };
     const notices = await this.run((job) => this.handle(job, command, outcome, sender));
+    return outcome.stored ? { notices } : { notices, refused: true };
+  }
+
+  /** Puts back the state an import replaced, once: the import then cannot be undone again. */
+  async undoImport(): Promise<Answer> {
+    const outcome = { stored: false };
+    const notices = await this.run(async (job) => {
+      const { [BEFORE_IMPORT]: previous } = await this.storage.local.get(BEFORE_IMPORT);
+      if (previous === undefined || previous === null) {
+        job.notices.push('There is no import to undo');
+        return;
+      }
+      await this.handle(job, { type: 'replaceState', state: previous as AppState }, outcome, undefined, false);
+      if (outcome.stored) await this.storage.local.set({ [BEFORE_IMPORT]: null });
+    });
     return outcome.stored ? { notices } : { notices, refused: true };
   }
 
@@ -316,7 +332,8 @@ export class Engine {
 
   // Commands
 
-  private async handle(job: Job, command: Command, outcome: { stored: boolean }, sender?: Ctx['sender']): Promise<void> {
+  /** `keep`: a replaced state is kept, for an undo of the import. */
+  private async handle(job: Job, command: Command, outcome: { stored: boolean }, sender?: Ctx['sender'], keep = true): Promise<void> {
     let toRun = command;
     if (command.type === 'replaceState') {
       const checked = parseBackup(JSON.stringify({ app: 'orchestab', state: command.state }));
@@ -324,7 +341,7 @@ export class Engine {
         job.notices.push(checked.error);
         return;
       }
-      await this.storage.local.set({ 'state.beforeImport': job.state });
+      if (keep) await this.storage.local.set({ [BEFORE_IMPORT]: job.state });
       toRun = { type: 'replaceState', state: checked.backup.state };
     }
     const before = job.state;

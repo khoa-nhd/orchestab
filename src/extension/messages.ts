@@ -35,6 +35,7 @@ export function handleMessage(
     return typeof m.value === 'boolean' && tabId !== undefined ? engine.setDirty(tabId, m.value) : undefined;
   }
   const mode = ownPage(sender, self.origin);
+  if (m.type === 'undoImport' && mode !== undefined) return engine.undoImport();
   if (m.type !== 'dispatch' || mode === undefined || !isCommand(m.command)) return undefined;
   const from: Ctx['sender'] = tabId === undefined ? undefined : { chromeTabId: tabId, windowId: sender.tab!.windowId, mode };
   return engine.dispatch(m.command, from);

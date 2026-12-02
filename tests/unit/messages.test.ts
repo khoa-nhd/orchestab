@@ -7,7 +7,9 @@ const page: Sender = { id: 'orchestab', url: 'chrome-extension://orchestab/app.h
 const site: Sender = { id: 'orchestab', url: 'https://site.test/app.html', tab: { id: 7, windowId: 1 } };
 
 function setup() {
-  const engine = { dispatch: vi.fn(async () => ({ notices: ['hi'] })), setDirty: vi.fn(async () => {}) };
+  const engine = {
+    dispatch: vi.fn(async () => ({ notices: ['hi'] })), setDirty: vi.fn(async () => {}), undoImport: vi.fn(async () => ({ notices: [] })),
+  };
   return { engine, send: (m: unknown, s: Sender) => handleMessage(engine as unknown as Engine, m, s, self) };
 }
 const command = { type: 'openTab', tabId: 'a' };
@@ -49,5 +51,13 @@ describe('messages', () => {
     expect(send({ type: 'dirty', value: true }, { ...site, id: 'evil' })).toBeUndefined();
     expect(send({ type: 'dirty', value: true }, { id: 'orchestab' })).toBeUndefined();
     expect(engine.setDirty).toHaveBeenCalledTimes(1);
+  });
+
+  it('undoes an import for an own page only', async () => {
+    const { engine, send } = setup();
+    expect(await send({ type: 'undoImport' }, page)).toEqual({ notices: [] });
+    expect(send({ type: 'undoImport' }, site)).toBeUndefined();
+    expect(send({ type: 'undoImport' }, { ...page, id: 'evil' })).toBeUndefined();
+    expect(engine.undoImport).toHaveBeenCalledTimes(1);
   });
 });
