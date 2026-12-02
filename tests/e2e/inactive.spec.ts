@@ -121,7 +121,7 @@ test('the palette switches to tabs of any workspace, opens Inactive entries, and
   await app.bringToFront();
   await app.keyboard.press('Control+k');
   await app.keyboard.type('three');
-  await app.keyboard.press('Enter');
+  await app.getByRole('option').filter({ hasText: 'Inactive' }).click(); // Enter would search: no open tab is found strongly
   await expect.poll(active).toContain(`${site}/three`);
   expect((await b.tile('three'))!.status).toBe('open');
 
@@ -133,7 +133,7 @@ test('the palette switches to tabs of any workspace, opens Inactive entries, and
   await expect(field).toHaveCount(0);
   await app.keyboard.press('Control+k');
   await app.keyboard.type('switch main');
-  await app.keyboard.press('Enter');
+  await app.getByRole('option', { name: 'Switch to Main' }).click();
   await expect(tilesIn(app, 'Work')).toHaveText(['one', 'two', 'three']);
 });
 

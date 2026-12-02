@@ -47,6 +47,7 @@ export function optimistic(host: Host): OptimisticHost {
     onNotice: (listener) => host.onNotice?.(listener) ?? (() => {}),
     ...(host.onImportUndoable ? { onImportUndoable: (listener: (undoable: boolean) => void) => host.onImportUndoable!(listener) } : {}),
     ...(host.undoImport ? { undoImport: () => host.undoImport!() } : {}),
+    ...(host.suggest ? { suggest: (query: string, options: { google: boolean; signal: AbortSignal }) => host.suggest!(query, options) } : {}),
     getState,
     subscribe: (listener) => {
       listeners.add(listener);

@@ -9,6 +9,10 @@ export interface Ui {
   frequentOpen: boolean; setFrequentOpen: (open: boolean) => void;
   settingsOpen: boolean; setSettingsOpen: (open: boolean) => void;
   paletteOpen: boolean; setPaletteOpen: (open: boolean) => void;
+  /** The text the palette opens with: empty, unless it was opened with some. */
+  paletteQuery: string;
+  /** Opens the palette with this text in its field. */
+  openPalette: (query?: string) => void;
   /** Whether the name of a new workspace is being entered. */
   addingWorkspace: boolean; setAddingWorkspace: (adding: boolean) => void;
   /** The group whose name is being edited. */
@@ -43,7 +47,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const drafts = useDrafts();
   const [frequentOpen, setFrequentOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [palette, setPalette] = useState({ open: false, query: '' });
   const [addingWorkspace, setAddingWorkspace] = useState(false);
   const [renamingGroupId, setRenamingGroupId] = useState<Id | null>(null);
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
@@ -90,11 +94,14 @@ export function UiProvider({ children }: { children: ReactNode }) {
     else dispatch({ type: 'deleteWorkspace', id: target.id, mode: 'dissolve' });
   }, [host, dispatch, drafts]);
   const stopDeleting = useCallback(() => setDeleting(null), []);
+  const setPaletteOpen = useCallback((open: boolean) => setPalette({ open, query: '' }), []);
+  const openPalette = useCallback((query = '') => setPalette({ open: true, query }), []);
 
   const ui = useMemo<Ui>(() => ({
-    frequentOpen, setFrequentOpen, settingsOpen, setSettingsOpen, paletteOpen, setPaletteOpen,
+    frequentOpen, setFrequentOpen, settingsOpen, setSettingsOpen,
+    paletteOpen: palette.open, setPaletteOpen, paletteQuery: palette.query, openPalette,
     addingWorkspace, setAddingWorkspace, renamingGroupId, setRenamingGroupId, createGroup, requestDelete,
-  }), [frequentOpen, settingsOpen, paletteOpen, addingWorkspace, renamingGroupId, createGroup, requestDelete]);
+  }), [frequentOpen, settingsOpen, palette, setPaletteOpen, openPalette, addingWorkspace, renamingGroupId, createGroup, requestDelete]);
 
   return (
     <UiContext value={ui}>

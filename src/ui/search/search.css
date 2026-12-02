@@ -1,0 +1,16 @@
+/* What the palette and the start-page field share: the inline completion and the result rows' extras. */
+
+/* The completion is the field's selection: drawn in the accent, so it reads as a suggestion, not as text. */
+.search-input::selection { background: var(--accent); color: var(--on-accent); }
+
+.result-chip {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+.palette-option[aria-selected='true'] .result-chip { color: var(--text); }

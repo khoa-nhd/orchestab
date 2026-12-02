@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Remote } from '../../src/core/suggest';
 import type { AppState } from '../../src/core/types';
-import { addGroup, addLinks, addTab, addWorkspace, baseState } from './fakeHost';
+import { addGroup, addLinks, addTab, addWorkspace, baseState, type FakeHost } from './fakeHost';
 import { moveTo, pick, release, settleDrag } from './drag';
 import { item, menuItems, panel, renderApp, tile } from './render';
 
@@ -184,6 +185,7 @@ describe('what it does', () => {
     const { host } = renderApp(s);
     ctrlK();
     type('Move this workspace');
+    key('ArrowDown'); // past the web row: no open tab is found strongly
     key('Enter');
     await act(async () => {});
     expect(host.sent).toEqual([{ type: 'stashWorkspace', id: 'w1' }]);
@@ -199,9 +201,11 @@ describe('what it does', () => {
     const { host } = renderApp(s);
     ctrlK();
     type('park');
+    key('ArrowDown'); // past the web row: no open tab is found strongly
     key('Enter');
     ctrlK();
     type('link x');
+    key('ArrowDown');
     key('Enter');
     expect(host.sent).toEqual([{ type: 'openTab', tabId: 'z' }, { type: 'openUrl', url: 'https://x.example.com/' }]);
     expect(host.getState().workspaces.w1!.inactiveTabIds).toEqual([]);
@@ -248,5 +252,208 @@ describe('what it does', () => {
     type('nothing like it');
     key('Escape');
     expect(host.faviconUrl).not.toHaveBeenCalled();
+  });
+});
+
+const GEMINI = 'https://gemini.google.com/app/1';
+const page = (url: string, title: string) => ({ url, title, visitCount: 1, lastVisitTime: 1 });
+const remote = (r: Partial<Remote>): Remote => ({ pages: [], searches: [], google: [], ...r });
+/** An edit of the field as the browser reports it. */
+const edit = (value: string, inputType = 'insertText') => fireEvent.input(input(), { target: { value }, inputType });
+/** Typing pauses long enough for the host to be asked, and its answer is taken in. */
+const pause = () => act(async () => { await vi.advanceTimersByTimeAsync(100); });
+const selection = () => [input().selectionStart, input().selectionEnd];
+
+/** Answers of the host, each kept until the test gives it. */
+function deferred(host: FakeHost) {
+  const pending = new Map<string, { resolve: (r: Remote) => void; signal: AbortSignal }>();
+  host.suggest.mockImplementation((query, { signal }) => new Promise<Remote>((resolve) => { pending.set(query, { resolve, signal }); }));
+  const answer = (query: string, r: Partial<Remote>) => act(async () => { pending.get(query)!.resolve(remote(r)); });
+  return { pending, answer };
+}
+
+function withGemini(): AppState {
+  const s = filled();
+  addTab(s, 'g1', 'gem', { title: 'Gemini', url: GEMINI });
+  return s;
+}
+
+describe('history, Google and inline completion', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('shows history and Google rows after typing pauses, in section order', async () => {
+    vi.useFakeTimers();
+    const { host } = renderApp(filled(), (h) => h.suggest.mockResolvedValue(remote({
+      pages: [page('https://example.org/news', 'News page')], searches: ['news today'], google: ['news now'],
+    })));
+    ctrlK();
+    type('   ');
+    await pause();
+    expect(host.suggest).not.toHaveBeenCalled(); // nothing to ask for
+    type('news');
+    await act(async () => { await vi.advanceTimersByTimeAsync(99); });
+    expect(host.suggest).not.toHaveBeenCalled();
+    expect(options()).toEqual(['Search Google for “news”']);
+    await pause();
+    expect(host.suggest).toHaveBeenCalledTimes(1);
+    expect(host.suggest).toHaveBeenCalledWith('news', { google: true, signal: expect.any(AbortSignal) });
+    expect(options()).toEqual(['Search Google for “news”', 'news now', 'news today', 'News page']);
+    expect(active()).toEqual(['Search Google for “news”']);
+    key('ArrowDown');
+    key('ArrowDown');
+    key('Enter');
+    expect(host.sent).toEqual([{ type: 'openUrl', url: 'https://www.google.com/search?q=news%20today' }]);
+  });
+
+  it('drops late answers for older queries', async () => {
+    vi.useFakeTimers();
+    const { host } = renderApp(filled());
+    const { pending, answer } = deferred(host);
+    ctrlK();
+    edit('ge');
+    await pause();
+    edit('gem');
+    expect(pending.get('ge')!.signal.aborted).toBe(true);
+    await answer('ge', { google: ['ge old'] });
+    expect(options()).toEqual(['Search Google for “gem”']);
+    await pause();
+    await answer('ge', { google: ['ge old'] });
+    await answer('gem', { google: ['gemini'] });
+    expect(options()).toEqual(['Search Google for “gem”', 'gemini']);
+    expect(host.suggest.mock.calls.map(([query]) => query)).toEqual(['ge', 'gem']);
+  });
+
+  it('typing "ge" completes to gemini.google.com/app/1 with the rest selected; Enter switches to that tab', async () => {
+    const { host, user } = renderApp(withGemini());
+    ctrlK();
+    await user.keyboard('g');
+    expect(input().value).toBe('gemini.google.com/app/1');
+    expect(selection()).toEqual([1, 23]);
+    await user.keyboard('e'); // replaces the selection, and matches
+    expect(input().value).toBe('gemini.google.com/app/1');
+    expect(selection()).toEqual([2, 23]);
+    expect(active()).toEqual(['Gemini']);
+    key('Enter');
+    expect(host.sent).toEqual([{ type: 'openTab', tabId: 'gem' }]);
+  });
+
+  it('Backspace removes only the completion; Enter then searches Google for "ge"', async () => {
+    vi.useFakeTimers();
+    const { host } = renderApp(filled(), (h) => h.suggest.mockResolvedValue(remote({ pages: [page(GEMINI, 'Gemini')] })));
+    ctrlK();
+    edit('ge');
+    await pause();
+    expect(input().value).toBe('gemini.google.com/app/1');
+    expect(selection()).toEqual([2, 23]);
+    expect(active()).toEqual(['Gemini']);
+    key('Backspace');
+    edit('ge', 'deleteContentBackward'); // the selection went
+    expect(input().value).toBe('ge');
+    expect(active()).toEqual(['Search Google for “ge”']);
+    await pause();
+    expect(input().value).toBe('ge');
+    expect(host.suggest).toHaveBeenCalledTimes(1);
+    key('Enter');
+    expect(host.sent).toEqual([{ type: 'openUrl', url: 'https://www.google.com/search?q=ge' }]);
+  });
+
+  it('a late history answer completes only if the text is unchanged, the caret is at the end and the last key was not Backspace', async () => {
+    vi.useFakeTimers();
+    const { host } = renderApp(filled());
+    const { answer } = deferred(host);
+    const late = async () => {
+      await pause();
+      await answer('ge', { pages: [page(GEMINI, 'Gemini')] });
+    };
+    ctrlK();
+    edit('gex');
+    edit('ge', 'deleteContentBackward');
+    await late();
+    expect(input().value).toBe('ge');
+    key('Escape');
+
+    ctrlK();
+    edit('ge');
+    input().setSelectionRange(1, 1); // the caret went back
+    await late();
+    expect(input().value).toBe('ge');
+    key('Escape');
+
+    ctrlK();
+    edit('ge');
+    key('ArrowDown'); // the mark was moved
+    await late();
+    expect(input().value).toBe('ge');
+    key('Escape');
+
+    ctrlK();
+    edit('ge');
+    await late();
+    expect(input().value).toBe('gemini.google.com/app/1');
+    expect(selection()).toEqual([2, 23]);
+    key('Enter');
+    expect(host.sent).toEqual([{ type: 'openUrl', url: GEMINI }]);
+  });
+
+  it('no completion while composing', () => {
+    const { host } = renderApp(withGemini());
+    ctrlK();
+    fireEvent.compositionStart(input());
+    edit('ge', 'insertCompositionText');
+    expect(input().value).toBe('ge');
+    expect(selection()).toEqual([2, 2]);
+    key('Enter');
+    key('Enter', { isComposing: true });
+    expect(host.sent).toEqual([]);
+    expect(palette()).not.toBeNull();
+    fireEvent.compositionEnd(input());
+    expect(input().value).toBe('gemini.google.com/app/1');
+    key('Enter');
+    expect(host.sent).toEqual([{ type: 'openTab', tabId: 'gem' }]);
+  });
+
+  it('arrows off the completed row put the typed text back', async () => {
+    const { user } = renderApp(withGemini());
+    ctrlK();
+    await user.keyboard('ge');
+    expect(input().value).toBe('gemini.google.com/app/1');
+    key('ArrowDown');
+    expect(input().value).toBe('ge');
+    expect(active()).toEqual(['Search Google for “ge”']);
+    key('ArrowUp');
+    expect(input().value).toBe('ge'); // not completed again
+    expect(active()).toEqual(['Gemini']);
+  });
+
+  it('the marked row stays on the same result when late rows arrive', async () => {
+    vi.useFakeTimers();
+    const { host } = renderApp(filled());
+    const { answer } = deferred(host);
+    ctrlK();
+    type('cats');
+    expect(active()).toEqual(['Cats one']); // a tab it finds strongly
+    key('ArrowDown');
+    await pause();
+    await answer('cats', { google: ['cats video'], pages: [page('https://example.org/cats', 'Cats page')] });
+    expect(options()).toEqual(['Cats one', 'Cats two', 'Search Google for “cats”', 'cats video', 'Cats page']);
+    expect(active()).toEqual(['Cats two']);
+
+    type('dog house');
+    expect(active()).toEqual(['Search Google for “dog house”']); // no tab: the web row
+    await pause();
+    await answer('dog house', { google: ['dog house plans'], searches: ['dog house'] });
+    expect(options()).toEqual(['Search Google for “dog house”', 'dog house plans']);
+    expect(active()).toEqual(['Search Google for “dog house”']);
+  });
+
+  it('googleSuggestions off: host.suggest is called with google: false', async () => {
+    vi.useFakeTimers();
+    const s = filled();
+    s.settings.googleSuggestions = false;
+    const { host } = renderApp(s);
+    ctrlK();
+    type('x');
+    await pause();
+    expect(host.suggest).toHaveBeenCalledWith('x', { google: false, signal: expect.any(AbortSignal) });
   });
 });
