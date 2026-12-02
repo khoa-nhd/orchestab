@@ -13,8 +13,15 @@ import { TabTile } from './TabTile';
 import { useDispatch, useHost } from './useHost';
 import { useUi } from './useUi';
 import { ViewMenu } from './ViewMenu';
+import { ImportBookmarks } from './widgets/ImportBookmarks';
 
-function Panel({ group, tabs, exemptDomains }: { group: Group; tabs: Tab[]; exemptDomains: string[] }) {
+interface Props {
+  group: Group; tabs: Tab[]; exemptDomains: string[];
+  /** The web version with nothing in the workspace yet: say what can be done. */
+  welcome?: boolean;
+}
+
+function Panel({ group, tabs, exemptDomains, welcome = false }: Props) {
   const host = useHost();
   const dispatch = useDispatch();
   const ui = useUi();
@@ -83,12 +90,19 @@ function Panel({ group, tabs, exemptDomains }: { group: Group; tabs: Tab[]; exem
             />
           ))}
         </ul>
-      ) : !adding && (
+      ) : !adding && (welcome ? (
+        <p className="panel-empty panel-welcome">
+          <span>Open a site with +, import your bookmarks, or install the extension to see every tab here.</span>
+          <button className="link-button" onClick={add}>Open a page</button>
+          <ImportBookmarks workspaceId={group.workspaceId} link />
+          <button className="link-button" onClick={() => ui.setInstallHelpOpen(true)}>Install the extension</button>
+        </p>
+      ) : (
         <p className="panel-empty">
           {group.kind === 'ungrouped' ? 'No loose tabs.' : 'This group is empty.'}
           <button className="link-button" onClick={add}>Open a page</button>
         </p>
-      )}
+      ))}
     </PanelFrame>
   );
 }

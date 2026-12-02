@@ -1,0 +1,59 @@
+/* The web version: what the extension adds, and how to install it. */
+
+.install-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 20px 0;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--panel) var(--panel-opacity), transparent);
+}
+.install-icon { color: var(--muted); }
+.install-text { flex: 1; min-width: 0; color: var(--muted); text-wrap: pretty; }
+.install-text strong { color: var(--text); font-weight: 600; }
+
+.install-help { width: min(440px, 100%); }
+.install-steps {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.install-steps li {
+  position: relative;
+  padding-left: 30px;
+  line-height: 20px;
+  counter-increment: step;
+}
+.install-steps li::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  content: counter(step);
+}
+.install-steps .address { padding: 2px 6px; border-radius: 5px; background: var(--raised); font-family: inherit; font-size: 12px; }
+.install-download { margin-top: 8px; color: inherit; text-decoration: none; }
+.install-steps li > span { display: block; }
+
+.panel-welcome { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.panel-welcome > span { flex-basis: 100%; text-wrap: pretty; }
+.panel-welcome .link-button { margin-left: 0; }
+
+@media (max-width: 760px) {
+  .install-banner { flex-wrap: wrap; margin: 8px 12px 0; }
+  .install-text { flex-basis: calc(100% - 60px); }
+}

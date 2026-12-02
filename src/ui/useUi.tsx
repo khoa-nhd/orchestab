@@ -9,6 +9,8 @@ export interface Ui {
   frequentOpen: boolean; setFrequentOpen: (open: boolean) => void;
   settingsOpen: boolean; setSettingsOpen: (open: boolean) => void;
   paletteOpen: boolean; setPaletteOpen: (open: boolean) => void;
+  /** The steps to install the extension, on the web version. */
+  installHelpOpen: boolean; setInstallHelpOpen: (open: boolean) => void;
   /** Whether the name of a new workspace is being entered. */
   addingWorkspace: boolean; setAddingWorkspace: (adding: boolean) => void;
   /** The group whose name is being edited. */
@@ -44,6 +46,7 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const [frequentOpen, setFrequentOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [installHelpOpen, setInstallHelpOpen] = useState(false);
   const [addingWorkspace, setAddingWorkspace] = useState(false);
   const [renamingGroupId, setRenamingGroupId] = useState<Id | null>(null);
   const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
@@ -92,9 +95,9 @@ export function UiProvider({ children }: { children: ReactNode }) {
   const stopDeleting = useCallback(() => setDeleting(null), []);
 
   const ui = useMemo<Ui>(() => ({
-    frequentOpen, setFrequentOpen, settingsOpen, setSettingsOpen, paletteOpen, setPaletteOpen,
+    frequentOpen, setFrequentOpen, settingsOpen, setSettingsOpen, paletteOpen, setPaletteOpen, installHelpOpen, setInstallHelpOpen,
     addingWorkspace, setAddingWorkspace, renamingGroupId, setRenamingGroupId, createGroup, requestDelete,
-  }), [frequentOpen, settingsOpen, paletteOpen, addingWorkspace, renamingGroupId, createGroup, requestDelete]);
+  }), [frequentOpen, settingsOpen, paletteOpen, installHelpOpen, addingWorkspace, renamingGroupId, createGroup, requestDelete]);
 
   return (
     <UiContext value={ui}>

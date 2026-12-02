@@ -1,23 +1,25 @@
 import { createRoot } from 'react-dom/client';
 import { z } from 'zod';
-import { ExtensionHost } from '../host/ExtensionHost';
 import type { Host } from '../host/Host';
 import { App } from './App';
 
 z.config({ jitless: true }); // the extension's CSP refuses code made at run time
 
-async function createHost(): Promise<Host | null> {
-  if (typeof chrome !== 'undefined' && chrome.runtime?.id) return new ExtensionHost();
-  if (!import.meta.env.DEV) return null;
-  const { DemoHost } = await import('../host/DemoHost');
-  return new DemoHost();
+async function createHost(): Promise<Host> {
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has('demo')) {
+    const { DemoHost } = await import('../host/DemoHost');
+    return new DemoHost();
+  }
+  // Left out of the web version's bundle altogether: it has no chrome.* in it.
+  if (__TARGET__ === 'extension' && typeof chrome !== 'undefined' && chrome.runtime?.id) {
+    const { ExtensionHost } = await import('../host/ExtensionHost');
+    return new ExtensionHost();
+  }
+  const { WebHost } = await import('../host/WebHost');
+  return new WebHost();
 }
 
 const root = createRoot(document.getElementById('root')!);
 const host = await createHost();
-if (host) {
-  await host.ready;
-  root.render(<App host={host} />);
-} else {
-  root.render(<header className="topbar"><h1 className="wordmark">Orchestab</h1></header>);
-}
+await host.ready;
+root.render(<App host={host} />);
