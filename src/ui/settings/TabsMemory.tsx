@@ -1,15 +1,14 @@
 import { Plus, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { normalizeDomain } from '../../core/autopilot';
-import type { Settings } from '../../core/types';
-import { useAppState, useDispatch, useHost } from '../useHost';
+import { useAppState, useHost } from '../useHost';
 import { NumberField, Switch } from './fields';
+import { useSetSettings } from './useSettings';
 
 export function TabsMemory() {
   const { settings } = useAppState();
   const { capabilities } = useHost();
-  const dispatch = useDispatch();
-  const set = (patch: Partial<Settings>) => void dispatch({ type: 'updateSettings', patch });
+  const set = useSetSettings();
   return (
     <>
       {capabilities.sleep && (

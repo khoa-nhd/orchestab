@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { About } from './settings/About';
 import { Appearance } from './settings/Appearance';
@@ -36,12 +36,25 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
     return () => opener?.focus();
   }, []);
 
+  // On the document: the focus may be on nothing, after the button that had it went away.
+  useEffect(() => {
+    const onDocumentKey = (e: globalThis.KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === 'Tab' && !panel.current?.contains(document.activeElement)) {
+        e.preventDefault();
+        stopsIn(panel.current!).at(e.shiftKey ? -1 : 0)?.focus();
+      }
+    };
+    document.addEventListener('keydown', onDocumentKey);
+    return () => document.removeEventListener('keydown', onDocumentKey);
+  }, [onClose]);
+
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      onClose();
-    } else if (e.key === 'Tab') {
-      const stops = [...panel.current!.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[hidden]'));
+    if (e.key === 'Tab') {
+      const stops = stopsIn(panel.current!);
       // A group of radio buttons is one stop: the browser moves within it, only the ends matter here.
       const at = stops.indexOf(document.activeElement as HTMLElement);
       const edge = e.shiftKey ? 0 : stops.length - 1;
@@ -71,6 +84,8 @@ export default function SettingsPanel({ onClose }: { onClose: () => void }) {
     document.body,
   );
 }
+
+const stopsIn = (panel: HTMLElement) => [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[hidden]'));
 
 /** Whether the stop is a radio button whose group reaches the edge: Tab from any of them leaves the group. */
 function isLastOfRadios(stops: HTMLElement[], at: number, backwards: boolean): boolean {

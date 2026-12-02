@@ -1,6 +1,6 @@
-import type { Settings } from '../../core/types';
-import { useAppState, useDispatch, useHost } from '../useHost';
+import { useAppState, useHost } from '../useHost';
 import { Switch } from './fields';
+import { useSetSettings } from './useSettings';
 
 /** Whether the host has any of the Chrome settings. */
 export const hasChromeSettings = ({ chromeGroups, liveTabs, newTabOverride }: { chromeGroups: boolean; liveTabs: boolean; newTabOverride: boolean }) => (
@@ -10,8 +10,7 @@ export const hasChromeSettings = ({ chromeGroups, liveTabs, newTabOverride }: { 
 export function ChromeSection() {
   const { settings } = useAppState();
   const { capabilities } = useHost();
-  const dispatch = useDispatch();
-  const set = (patch: Partial<Settings>) => void dispatch({ type: 'updateSettings', patch });
+  const set = useSetSettings();
   return (
     <>
       {capabilities.chromeGroups && (

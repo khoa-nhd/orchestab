@@ -3,8 +3,9 @@ import { useRef, useState, type CSSProperties } from 'react';
 import type { Settings } from '../../core/types';
 import { wallpaperStore } from '../../host/wallpaperStore';
 import { DEFAULT_ACCENT, isHexColor } from '../contrast';
-import { useAppState, useDispatch } from '../useHost';
+import { useAppState } from '../useHost';
 import { Choice } from './fields';
+import { useSetSettings } from './useSettings';
 import { refusePicture } from './picture';
 
 const ACCENTS: { name: string; color: string }[] = [
@@ -16,8 +17,7 @@ const DEFAULT_COLOR = '#2a3140';
 
 export function Appearance() {
   const { settings } = useAppState();
-  const dispatch = useDispatch();
-  const set = (patch: Partial<Settings>) => void dispatch({ type: 'updateSettings', patch });
+  const set = useSetSettings();
   const isPreset = ACCENTS.some((a) => a.color === settings.accent);
   return (
     <>
