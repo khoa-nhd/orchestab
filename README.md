@@ -87,6 +87,9 @@ analytics, no remote fonts and no third-party favicon service.
 - Never slept and never moved to Inactive by themselves: audible tabs, tabs pinned in Chrome, exempt tabs, groups and
   sites, and pages with unsaved text (best effort). Manual sleep and Inactive ignore exemptions, except that the active
   tab of a window cannot be slept.
+- Never sleep tabs (marked on the tab, its group or its site) are also kept out of Chrome's Memory Saver, so Chrome
+  does not discard them either. Energy Saver may still slow them down in the background, and a site that signs you
+  out after a while still does.
 - Incognito windows are not shown, and the extension does not run in them.
 
 ## Development
@@ -148,4 +151,6 @@ Checked by hand in real Chrome: **not yet checked by a person.** Each line says 
   few minutes it is still playing; a silent tab beside it is asleep.
 - [ ] Unsaved text is not slept: type into a text box on a page without submitting, leave it in the background past
   the delay. It stays awake.
+- [ ] Never sleep reaches Chrome: turn on Memory Saver (Settings > Performance), mark a background tab Never sleep and
+  open `chrome://discards`. Its "Auto Discardable" box is unticked; turn Never sleep off and it is ticked again.
 - [ ] Scrollbar padding: with enough tiles to scroll, the scrollbar does not touch the panels.

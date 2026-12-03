@@ -71,6 +71,7 @@ export class FakeApi implements ChromeApi {
   engine?: Engine;
   chrome = new FakeChrome({ tabs: [], groups: [] });
   pending = new Map<number, string>(); // chromeTabId -> pendingUrl
+  keptAwake = new Set<number>(); // tabs whose autoDiscardable is false; a replaced tab starts discardable again
   calls: string[] = [];
   tabQueries = 0;
   focused: number[] = [];
@@ -132,6 +133,7 @@ export class FakeApi implements ChromeApi {
       return {
         id: t.chromeTabId, windowId: t.windowId, index: t.index, url: t.url, title: t.title, active: t.active, pinned: t.pinned,
         audible: t.audible, discarded: t.discarded, groupId: t.chromeGroupId, loading: pendingUrl !== undefined,
+        autoDiscardable: !this.keptAwake.has(t.chromeTabId),
         ...(pendingUrl ? { pendingUrl } : {}), ...(t.openerTabId === undefined ? {} : { openerTabId: t.openerTabId }),
       };
     });
@@ -168,9 +170,11 @@ export class FakeApi implements ChromeApi {
     });
   }
 
-  updateTab(id: number, changes: { url?: string; active?: boolean; pinned?: boolean }) {
+  updateTab(id: number, changes: { url?: string; active?: boolean; pinned?: boolean; autoDiscardable?: boolean }) {
     return this.call('updateTab', [id, changes], () => {
       const t = this.chrome.tab(id);
+      if (changes.autoDiscardable === false) this.keptAwake.add(id);
+      if (changes.autoDiscardable === true) this.keptAwake.delete(id);
       if (changes.url !== undefined) this.pending.set(id, changes.url);
       if (changes.pinned !== undefined) this.chrome.setPinned(id, changes.pinned);
       if (changes.active) this.chrome.activate(id);

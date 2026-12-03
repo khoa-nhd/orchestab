@@ -1,5 +1,5 @@
 import { apply, wasTakenIn } from '../core/apply';
-import { discountDowntime, planAutopilot } from '../core/autopilot';
+import { discountDowntime, keepsAwake, planAutopilot } from '../core/autopilot';
 import { isLive } from '../core/commands/lifecycle';
 import { createInitialState } from '../core/defaults';
 import { emptyMemory, mergeGroups, recordCreated, type SyncMemory, type SyncOp } from '../core/groupSync';
@@ -30,6 +30,7 @@ interface Session {
   closing: Record<number, { since: number; url: string }>; // tabs the engine closed, until Chrome stops listing them
   matchPending: boolean; // the state was replaced: its tiles have yet to be matched to the open tabs by address
   pendingNewTab: Record<number, number>; // New Tab pages sent to a tile's address, with the time
+  awake: number[]; // tabs Orchestab told Chrome never to discard by itself
 }
 export interface Notice { at: number; message: string }
 
@@ -49,7 +50,7 @@ const delay = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolv
 
 const freshSession = (): Session => ({
   started: false, startupUntil: 0, sleepRestored: false, sync: structuredClone(emptyMemory), appWins: false,
-  workspaceChanged: false, pinnedWindows: [], closing: {}, matchPending: false, pendingNewTab: {},
+  workspaceChanged: false, pinnedWindows: [], closing: {}, matchPending: false, pendingNewTab: {}, awake: [],
 });
 
 function nameOf(t: Tab): string {
@@ -76,6 +77,7 @@ function moveMemory(session: Session, from: number, to: number): void {
   }
   const swap = (id: number) => (id === from ? to : id);
   for (const [group, ids] of Object.entries(sync.order)) sync.order[Number(group)] = ids.map(swap);
+  session.awake = session.awake.map(swap);
 }
 
 /**
@@ -549,6 +551,32 @@ export class Engine {
     }
     await this.syncGroups(job, view);
     await this.ensureAppTabs(job, view.raw);
+    await this.keepAwake(job, view.raw);
+  }
+
+  /**
+   * Never sleep reaches Chrome: those tabs are not discarded by Chrome's Memory Saver either. A tab gets Chrome's
+   * default back only if Orchestab took it away; one another extension keeps awake is left as it is.
+   */
+  private async keepAwake(job: Job, raw: ChromeTab[]): Promise<void> {
+    const { state, session } = job;
+    const wanted = new Set(Object.values(state.tabs)
+      .filter((t) => isLive(t) && t.chromeTabId !== undefined && keepsAwake(state, t))
+      .map((t) => t.chromeTabId!));
+    const listed = new Set(raw.map((t) => t.id));
+    const ours = new Set(session.awake.filter((id) => listed.has(id)));
+    for (const t of raw) {
+      const want = wanted.has(t.id);
+      if (want ? !t.autoDiscardable : !ours.has(t.id)) continue; // already so, or never Orchestab's
+      try {
+        if (want || !t.autoDiscardable) await this.api.updateTab(t.id, { autoDiscardable: !want });
+        if (want) ours.add(t.id);
+        else ours.delete(t.id);
+      } catch (e) {
+        if (!/no tab with id/i.test(String(e))) this.fail(job, "Chrome couldn't be told which tabs never sleep", e); // gone: nothing to do
+      }
+    }
+    session.awake = [...ours];
   }
 
   /** Chrome's tabs and groups as they are now. */

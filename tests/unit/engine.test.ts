@@ -398,7 +398,7 @@ describe('reconcile', () => {
     w.api.pending.set(chromeTabId!, '');
     vi.spyOn(w.api, 'tabs').mockImplementationOnce(async () => [{
       id: chromeTabId!, windowId: 1, index: 0, url: 'about:blank', title: '', active: false, pinned: false, audible: false,
-      discarded: false, groupId: -1, loading: true,
+      discarded: false, groupId: -1, loading: true, autoDiscardable: true,
     }]);
     await w.engine.reconcile();
     expect(w.state().tabs[id]).toMatchObject({ status: 'open', chromeTabId, url });
@@ -406,6 +406,69 @@ describe('reconcile', () => {
     await w.engine.reconcile();
     expect(w.state().tabs[id]).toMatchObject({ status: 'ghost', url });
     expect(w.state().tabs[id]!.chromeTabId).toBeUndefined();
+  });
+});
+
+describe('never sleep in Chrome', () => {
+  const awake = (w: { api: FakeApi }, chromeTabId: number) => w.api.keptAwake.has(chromeTabId);
+
+  it('tells Chrome not to discard a Never sleep tab, and gives the default back when it is turned off', async () => {
+    const w = await started((api) => { api.add(1, { active: true }); api.add(1); });
+    const tile = w.tiles().find((t) => !t.active)!;
+    await w.dispatch({ type: 'setNeverSleep', tabIds: [tile.id], value: true });
+    expect(awake(w, tile.chromeTabId!)).toBe(true);
+    expect(w.session().awake).toEqual([tile.chromeTabId]);
+    await w.dispatch({ type: 'setNeverSleep', tabIds: [tile.id], value: false });
+    expect(awake(w, tile.chromeTabId!)).toBe(false);
+    expect(w.session().awake).toEqual([]);
+  });
+
+  it('covers the tabs of a Never sleep group and of the listed sites, including a tab that arrives at one', async () => {
+    const w = await started((api) => { api.add(1, { active: true, url: 'https://a.test/' }); api.add(1, { url: 'https://mail.google.com/' }); });
+    const group = w.tiles()[0]!.groupId;
+    await w.dispatch({ type: 'updateSettings', patch: { neverSleepDomains: ['google.com'] } });
+    const mail = w.tiles().find((t) => t.url.includes('google'))!;
+    const other = w.tiles().find((t) => t.url.includes('a.test'))!;
+    expect(awake(w, mail.chromeTabId!)).toBe(true);
+    expect(awake(w, other.chromeTabId!)).toBe(false);
+    w.api.navigate(other.chromeTabId!, 'https://docs.google.com/');
+    await w.engine.reconcile();
+    expect(awake(w, other.chromeTabId!)).toBe(true);
+    await w.dispatch({ type: 'updateSettings', patch: { neverSleepDomains: [] } });
+    expect(awake(w, mail.chromeTabId!)).toBe(false);
+    await w.dispatch({ type: 'updateGroup', id: group, patch: { neverSleep: true } });
+    expect(awake(w, mail.chromeTabId!)).toBe(true);
+  });
+
+  it('keeps a Never sleep tab awake in Chrome after a manual sleep gives it a new id', async () => {
+    const w = await started((api) => { api.add(1, { active: true }); api.add(1); });
+    const tile = w.tiles().find((t) => !t.active)!;
+    await w.dispatch({ type: 'setNeverSleep', tabIds: [tile.id], value: true });
+    await w.dispatch({ type: 'sleepTabs', tabIds: [tile.id] });
+    await w.engine.reconcile();
+    const now = w.state().tabs[tile.id]!;
+    expect(now.status).toBe('asleep');
+    expect(now.chromeTabId).not.toBe(tile.chromeTabId);
+    expect(awake(w, now.chromeTabId!)).toBe(true);
+    expect(w.session().awake).toEqual([now.chromeTabId]);
+  });
+
+  it('leaves alone a tab that something else keeps awake', async () => {
+    let other = 0;
+    const w = await started((api) => { api.add(1, { active: true }); other = api.add(1); api.keptAwake.add(other); });
+    const calls = w.count('updateTab');
+    await w.engine.reconcile();
+    expect(awake(w, other)).toBe(true);
+    expect(w.count('updateTab')).toBe(calls);
+    expect(w.session().awake).toEqual([]);
+  });
+
+  it('a tab that is gone before Chrome is told is no notice', async () => {
+    const w = await started((api) => { api.add(1, { active: true }); api.add(1); });
+    const tile = w.tiles().find((t) => !t.active)!;
+    w.api.before.updateTab = () => { throw new Error(`No tab with id: ${tile.chromeTabId}.`); };
+    const { notices } = await w.dispatch({ type: 'setNeverSleep', tabIds: [tile.id], value: true });
+    expect(notices).toEqual([]);
   });
 });
 

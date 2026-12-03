@@ -5,6 +5,7 @@ import type { GroupColor } from '../core/types';
 export interface ChromeTab {
   id: number; windowId: number; index: number; url: string; pendingUrl?: string; title: string; active: boolean; pinned: boolean;
   audible: boolean; discarded: boolean; loading: boolean; groupId: number /* -1 none */; openerTabId?: number;
+  autoDiscardable: boolean; // false: Chrome's Memory Saver leaves the tab alone
 }
 
 /** The part of Chrome the engine uses. Every call rejects when Chrome refuses it. */
@@ -15,7 +16,7 @@ export interface ChromeApi {
   lastWindow(): Promise<number | undefined>; // the normal window focused last
   createTab(o: { url: string; active: boolean; windowId: number; pinned?: boolean; index?: number }): Promise<{ id: number; windowId: number }>;
   createWindow(url: string): Promise<{ id: number; windowId: number }>;
-  updateTab(id: number, changes: { url?: string; active?: boolean; pinned?: boolean }): Promise<{ windowId: number }>;
+  updateTab(id: number, changes: { url?: string; active?: boolean; pinned?: boolean; autoDiscardable?: boolean }): Promise<{ windowId: number }>;
   moveTab(id: number, index: number): Promise<void>;
   closeTab(id: number): Promise<void>;
   discardTab(id: number): Promise<number>; // the id of the discarded tab, usually a new one
@@ -52,6 +53,7 @@ export function createChromeApi(): ChromeApi {
       return tabs.flatMap((t): ChromeTab[] => (t.id === undefined || t.id === chrome.tabs.TAB_ID_NONE ? [] : [{
         id: t.id, windowId: t.windowId, index: t.index, url: t.url ?? '', title: t.title ?? '', active: t.active, pinned: t.pinned,
         audible: t.audible ?? false, discarded: t.discarded, loading: t.status === 'loading', groupId: t.groupId,
+        autoDiscardable: t.autoDiscardable,
         ...(t.pendingUrl === undefined ? {} : { pendingUrl: t.pendingUrl }),
         ...(t.openerTabId === undefined ? {} : { openerTabId: t.openerTabId }),
       }]));

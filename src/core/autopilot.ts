@@ -43,11 +43,15 @@ export function isExemptDomain(domains: string[], url: string): boolean {
   });
 }
 
+/** True when the user said the tab never sleeps: itself, its group, or its site. Chrome is told so too. */
+export function keepsAwake(state: AppState, tab: Tab): boolean {
+  if (tab.neverSleep || state.groups[tab.groupId]?.neverSleep) return true;
+  return isExemptDomain(state.settings.neverSleepDomains, tab.url);
+}
+
 /** True when a tab must be left alone by the autopilot (sleep and Inactive alike). */
 export function isExempt(state: AppState, tab: Tab): boolean {
-  if (tab.audible || tab.pinned || tab.dirty || tab.neverSleep) return true;
-  if (state.groups[tab.groupId]?.neverSleep) return true;
-  return isExemptDomain(state.settings.neverSleepDomains, tab.url);
+  return tab.audible || tab.pinned || tab.dirty || keepsAwake(state, tab);
 }
 
 /** Which tabs to sleep and which to move to Inactive now. A tab due for both is only in inactiveIds. */

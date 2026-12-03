@@ -51,7 +51,7 @@ function Domains({ domains, set }: { domains: string[]; set: (domains: string[])
   return (
     <div className="setting-group">
       <label className="setting-label" htmlFor={`${helpId}-input`}>Never sleep on</label>
-      <p id={helpId} className="setting-help">Tabs on these sites, and their subdomains, never sleep or move to Inactive by themselves.</p>
+      <p id={helpId} className="setting-help">Tabs on these sites, and their subdomains, never sleep or move to Inactive by themselves, and Chrome's Memory Saver leaves them alone.</p>
       <div className="domain-add">
         <input
           id={`${helpId}-input`} className="text-input" placeholder="example.com" value={text} spellCheck={false} autoComplete="off"
