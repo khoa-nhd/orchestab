@@ -270,7 +270,7 @@ describe('session', () => {
     expect(w.count('discardTab')).toBe(0);
   });
 
-  it('startup matching lasts 60 s', async () => {
+  it('a tab Chrome restores after the 60 s of startup still takes the tile that waited for it', async () => {
     const w = await started((api) => { api.add(1, { active: true }); }, withTiles(initial(), { id: 'a' }, { id: 'b' }));
     const real = Date.now;
     vi.spyOn(Date, 'now').mockImplementation(() => real() + 59_000);
@@ -280,7 +280,10 @@ describe('session', () => {
     vi.mocked(Date.now).mockImplementation(() => real() + 61_000);
     w.api.add(1, { url: 'https://b.test/' });
     await w.engine.reconcile();
-    expect(w.state().tabs.b!.status).toBe('ghost');
+    expect(w.state().tabs.b!.status).toBe('open'); // no twin of the waiting tile
+    expect(w.tiles()).toHaveLength(3);
+    w.api.add(1, { url: 'https://b.test/' }); // a second tab with that address is a new tile: the waiting one is taken
+    await w.engine.reconcile();
     expect(w.tiles()).toHaveLength(4);
   });
 });

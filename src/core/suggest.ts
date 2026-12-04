@@ -97,7 +97,12 @@ export function suggest(state: AppState, query: string, remote: Remote | undefin
   const searches = texts(remote?.searches ?? [], seen, SEARCHES, (text) => rankOf(query, { title: text, url: '' }) !== NO_MATCH)
     .map((text): SearchResult => ({ kind: 'pastSearch', id: `pastSearch:${text}`, title: text, subtitle: '', command: googleSearch(text) }));
   const rest = search(state, query, limit + STRONG + 1).filter((r) => r.kind !== 'web' && !shown.has(r.id));
-  return [...strong, webResult(query.trim()), ...google, ...searches, ...historyRows(state, query, remote?.pages ?? []), ...rest]
+  // Like Chrome's omnibox: a page whose address starts with the typed text comes first (it is what gets completed),
+  // then the open tabs, then the search.
+  const pages = historyRows(state, query, remote?.pages ?? []);
+  const links = pages.filter((p) => completing(query, p.url!) !== undefined);
+  const otherPages = pages.filter((p) => !links.includes(p));
+  return [...links, ...strong, webResult(query.trim()), ...google, ...searches, ...otherPages, ...rest]
     .slice(0, limit);
 }
 

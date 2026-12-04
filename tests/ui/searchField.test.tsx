@@ -42,9 +42,8 @@ describe('the start-page search field', () => {
     expect(rows()).toHaveLength(8);
     expect(rows()).toContain('Search Google for “cats”');
     expect(dropdown()!.querySelectorAll('.palette-option')).toHaveLength(8); // the palette's rows
-    key('ArrowDown');
-    key('Enter');
-    expect(host.sent).toEqual([{ type: 'openTab', tabId: 'c2' }]);
+    key('Enter'); // nothing completes the text: Enter searches Google
+    expect(host.sent).toEqual([{ type: 'openUrl', url: 'https://www.google.com/search?q=cats' }]);
     expect(field().value).toBe(''); // cleared and closed
     expect(dropdown()).toBeNull();
   });

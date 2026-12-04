@@ -84,6 +84,7 @@ analytics, no remote fonts and no third-party favicon service.
 - Chrome has exactly nine group colors, and saved groups that were closed cannot be read.
 - Sync with Chrome groups covers order inside a group only; the order of panels and of Ungrouped stays in the app.
 - Sleeping a restored tab happens just after Chrome restores it, so a few tabs may load for a moment.
+- After a restart or crash, a tab Chrome brings back late (for example when you press Restore minutes later) is matched to its waiting tile by address, so tiles are not doubled. If the page redirected and its address changed, it gets a new tile and the old one stays as a ghost; close the ghost.
 - Never slept and never moved to Inactive by themselves: audible tabs, tabs pinned in Chrome, exempt tabs, groups and
   sites, and pages with unsaved text (best effort). Manual sleep and Inactive ignore exemptions, except that the active
   tab of a window cannot be slept.
@@ -128,7 +129,7 @@ before any listener can attach, holds no console output from the extension. It d
 
 Checked by hand in real Chrome: **not yet checked by a person.** Each line says what to do and what you should see.
 
-- [ ] Search field: type the start of a site you visited; it completes in blue; Backspace removes the completion; Enter opens it.
+- [ ] Search field: type the start of a site you visited; it completes in blue; Backspace removes the completion, and then Enter searches Google for what is typed; with no completion Enter always searches. A page whose address starts with the text is listed first, then "Switch to this tab", then the Google search.
 - [ ] Vietnamese Telex, with Unikey or EVKey and again with Windows' built-in Vietnamese Telex: in the search field type
   "vie" where a visited site completes it, then "e". The field shows "viê".
 - [ ] Google suggestions in Vietnamese: type "việt" in the search field. The suggestions show proper Vietnamese text.

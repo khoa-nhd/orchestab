@@ -65,8 +65,8 @@ export function useSearchBox({ limit, initialQuery = '', onRun, onEscape }: Sear
   const at = useMemo(() => {
     const found = results.findIndex((r) => r.id === (shown?.resultId ?? marked));
     if (found >= 0 || typed.trim() === '') return Math.max(0, found);
-    const tab = results.findIndex((r) => r.switchTab);
-    return tab >= 0 ? tab : Math.max(0, results.findIndex((r) => r.kind === 'web'));
+    // No completion (none matches, or Backspace took it): Enter searches Google, as in Chrome.
+    return Math.max(0, results.findIndex((r) => r.kind === 'web'));
   }, [results, shown, marked, typed]);
   const optionId = (index: number) => `${id}-${index}`;
   const listId = `${id}-list`;

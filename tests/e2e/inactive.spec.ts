@@ -114,7 +114,7 @@ test('the palette switches to tabs of any workspace, opens Inactive entries, and
   await expect(field).toBeFocused();
   await app.keyboard.type('two');
   await expect(app.getByRole('option').first()).toContainText('Main');
-  await app.keyboard.press('Enter');
+  await app.getByRole('option').first().click(); // Enter would search Google: the default row is the search
   await expect.poll(active).toContain(`${site}/two`);
   expect((await b.state())!.activeWorkspaceId).not.toBe(main);
 

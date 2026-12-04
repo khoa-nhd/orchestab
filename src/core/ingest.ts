@@ -14,6 +14,8 @@ export interface IngestInfo {
   sleepRestored?: boolean;
   /** Chrome tabs now showing a page the caller filters out of the snapshot. */
   hidden?: number[];
+  /** Tiles that were waiting for Chrome's tabs when the session began: a tab with their address takes them over at any time. */
+  prior?: Id[];
 }
 
 /** Pages that never get a tile: the app itself, Chrome's New Tab pages and tabs without an address. */
@@ -184,10 +186,19 @@ export function ingest(state: AppState, snap: Snapshot, info: IngestInfo, ctx: C
     }
   }
 
+  const prior = new Set(info.prior);
   const byChromeId = new Map(remaining.filter(isLive).map((t) => [t.chromeTabId!, t]));
   const matched = new Set(pairs.values());
   for (const st of snapTabs.values()) {
     if (matched.has(st) || !isAllowedUrl(st.url)) continue;
+    // After a restart or crash Chrome may bring its tabs back late (the user presses Restore): such a tab takes the
+    // waiting tile again instead of a second tile appearing next to it.
+    const waiting = remaining.find((t) => t.status === 'ghost' && prior.has(t.id) && t.url === st.url);
+    if (waiting) {
+      follow(waiting, st, ctx.now);
+      byChromeId.set(st.chromeTabId, waiting);
+      continue;
+    }
     const opener = st.openerTabId === undefined ? undefined : byChromeId.get(st.openerTabId);
     const groupId = opener ? opener.groupId : s.workspaces[s.activeWorkspaceId]!.ungroupedId;
     byChromeId.set(st.chromeTabId, importTab(s, st, groupId, ctx));

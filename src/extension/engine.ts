@@ -31,6 +31,7 @@ interface Session {
   matchPending: boolean; // the state was replaced: its tiles have yet to be matched to the open tabs by address
   pendingNewTab: Record<number, number>; // New Tab pages sent to a tile's address, with the time
   awake: number[]; // tabs Orchestab told Chrome never to discard by itself
+  prior: Id[]; // tiles that waited for Chrome's tabs when the session began: a restored tab may come back after startup too
 }
 export interface Notice { at: number; message: string }
 
@@ -50,7 +51,7 @@ const delay = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolv
 
 const freshSession = (): Session => ({
   started: false, startupUntil: 0, sleepRestored: false, sync: structuredClone(emptyMemory), appWins: false,
-  workspaceChanged: false, pinnedWindows: [], closing: {}, matchPending: false, pendingNewTab: {}, awake: [],
+  workspaceChanged: false, pinnedWindows: [], closing: {}, matchPending: false, pendingNewTab: {}, awake: [], prior: [],
 });
 
 function nameOf(t: Tab): string {
@@ -290,6 +291,7 @@ export class Engine {
   private async startSession(job: Job): Promise<void> {
     await delay(Math.max(0, this.born + DEBOUNCE - Date.now())); // by then browserStarted() has been called, if at all
     job.state = beginSession(job.state);
+    job.session.prior = Object.values(job.state.tabs).filter((t) => t.status === 'ghost').map((t) => t.id);
     await this.keepTime(job); // saves the state first: without it a tile could take a tab of this session for its own
     job.session.started = true;
     job.session.startupUntil = Date.now() + STARTUP;
@@ -536,9 +538,11 @@ export class Engine {
       replaced: [...seen.replaced, ...info.replaced ?? []],
       hidden: [...view.hidden, ...info.hidden ?? []],
       startup: info.startup ?? startup,
+      prior: job.session.prior,
       sleepRestored: info.sleepRestored ?? (startup && !matchPending && job.session.sleepRestored),
     }, this.ctx());
     job.state = state;
+    job.session.prior = job.session.prior.filter((id) => state.tabs[id]?.status === 'ghost'); // once it has a tab again, it is no longer waiting
     await this.saveState(job);
     job.session.matchPending = false;
     await this.saveSession(job);

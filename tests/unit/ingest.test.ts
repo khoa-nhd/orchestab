@@ -396,6 +396,14 @@ describe('absence', () => {
     expect(added(s, r.state).map((t) => [t.chromeTabId, t.groupId])).toEqual([[50, 'u1'], [51, 'u1']]);
   });
 
+  it('a ghost that waited since the session began is taken over by a late tab with its URL, once', () => {
+    const s = withTabs(ghost('x', 'g1', 4), ghost('y', 'g2'));
+    const r = run(s, snapOf(snapTab(50, 'https://x.test/'), snapTab(52, 'https://x.test/')), { prior: ['x'] });
+    expect(r.state.tabs.x).toMatchObject({ status: 'open', chromeTabId: 50, groupId: 'g1' });
+    expect(r.state.tabs.y).toEqual(s.tabs.y); // not waiting since the start: untouched
+    expect(added(s, r.state).map((t) => t.chromeTabId)).toEqual([52]); // the second tab gets a tile of its own
+  });
+
   it('an open tab that never got a chromeTabId becomes a ghost', () => {
     const s = withTabs(tab('a', 'g1', undefined, { active: true, dirty: true }), tab('b', 'g1', 2));
     const r = run(s, snapOf(same(s.tabs.b!)));

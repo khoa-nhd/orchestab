@@ -30,14 +30,15 @@ function world(): { state: AppState; remote: Remote } {
 }
 
 describe('sections', () => {
-  it('orders sections: strong tabs, Google Search row, Google suggestions, past searches, history pages, the rest', () => {
+  it('orders sections: links whose address starts with the text, strong tabs, Google Search row, Google suggestions, past searches, other history pages, the rest', () => {
     const { state, remote } = world();
     const results = suggest(state, 'ge', remote, 50);
     expect(kinds(results)).toEqual([
-      'tab(switchTab)', 'web', 'suggestion', 'suggestion', 'suggestion', 'suggestion', 'pastSearch', 'history',
+      'history', 'tab(switchTab)', 'web', 'suggestion', 'suggestion', 'suggestion', 'suggestion', 'pastSearch',
     ]);
-    expect(results[0]).toMatchObject({ id: 'tab:gem', url: 'https://gemini.google.com/app/1', command: { type: 'openTab', tabId: 'gem' } });
-    expect(results[1]).toMatchObject({ id: 'web', title: 'Search Google for “ge”' });
+    expect(results[0]).toMatchObject({ id: 'history:genius.com/x', url: 'https://www.genius.com/x' });
+    expect(results[1]).toMatchObject({ id: 'tab:gem', url: 'https://gemini.google.com/app/1', command: { type: 'openTab', tabId: 'gem' } });
+    expect(results[2]).toMatchObject({ id: 'web', title: 'Search Google for “ge”' });
     expect(titles(of(results, 'suggestion'))).toEqual(['gemini', 'gemini neon', 'genshin', 'gecko']);
     expect(of(results, 'suggestion')[0]!.command).toEqual({ type: 'openUrl', url: 'https://www.google.com/search?q=gemini' });
     expect(of(results, 'pastSearch')).toMatchObject([
@@ -53,7 +54,7 @@ describe('sections', () => {
     const { state, remote } = world();
     tab(state, 'weak', 'Agenda', 'https://cal.test/'); // "ge" inside a word: not strong
     const results = suggest(state, 'ge', remote, 50);
-    expect(kinds(results).slice(-2)).toEqual(['history', 'tab']);
+    expect(kinds(results).slice(-2)).toEqual(['pastSearch', 'tab']);
     expect(results.at(-1)).toMatchObject({ id: 'tab:weak', url: 'https://cal.test/' });
   });
 
@@ -240,8 +241,9 @@ describe('completion', () => {
 
   it('completes the first open tab or history page whose address starts with the text', () => {
     const r = results();
-    expect(completionFor('ge', r)).toEqual({ resultId: 'tab:gem', rest: 'mini.google.com/app/1' });
-    expect(completionFor('GE', r)).toEqual({ resultId: 'tab:gem', rest: 'mini.google.com/app/1' });
+    expect(completionFor('ge', r)).toEqual({ resultId: 'history:genius.com/x', rest: 'nius.com/x' }); // a link comes before a tab
+    expect(completionFor('GE', r)).toEqual({ resultId: 'history:genius.com/x', rest: 'nius.com/x' });
+    expect(completionFor('gem', r)).toEqual({ resultId: 'tab:gem', rest: 'ini.google.com/app/1' });
     expect(completionFor('mini', r)).toBeUndefined();
     expect(completionFor('https://ge', r)).toEqual({ resultId: 'tab:gem', rest: 'mini.google.com/app/1' });
     expect(completionFor('gen', r)).toEqual({ resultId: 'history:genius.com/x', rest: 'ius.com/x' });

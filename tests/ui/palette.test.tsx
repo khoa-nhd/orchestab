@@ -39,15 +39,17 @@ describe('the palette', () => {
     expect(document.activeElement).toBe(input());
     await user.keyboard('cats');
     expect(options()).toEqual(['Cats one', 'Cats two', 'Search Google for “cats”']);
-    expect(active()).toEqual(['Cats one']);
-    expect(input().getAttribute('aria-activedescendant')).toBe(option('Cats one').id);
-    key('ArrowDown');
+    expect(active()).toEqual(['Search Google for “cats”']); // nothing completes: Enter searches
+    expect(input().getAttribute('aria-activedescendant')).toBe(option('Search Google for “cats”').id);
+    key('ArrowUp');
     expect(active()).toEqual(['Cats two']);
     expect(input().getAttribute('aria-activedescendant')).toBe(option('Cats two').id);
+    key('ArrowUp');
+    expect(active()).toEqual(['Cats one']);
+    key('ArrowUp'); // around
+    expect(active()).toEqual(['Search Google for “cats”']);
+    key('ArrowDown'); // around again
     key('ArrowDown');
-    key('ArrowDown'); // around
-    key('ArrowUp');
-    key('ArrowUp');
     expect(active()).toEqual(['Cats two']);
     key('Enter');
     expect(host.sent).toEqual([{ type: 'openTab', tabId: 'b' }]);
@@ -73,7 +75,7 @@ describe('the palette', () => {
     expect(host.sent).toEqual([]);
     expect(palette()).not.toBeNull();
     key('Enter');
-    expect(host.sent).toEqual([{ type: 'openTab', tabId: 'a' }]);
+    expect(host.sent).toEqual([{ type: 'openUrl', url: 'https://www.google.com/search?q=cats' }]);
   });
 
   it('a click runs, the pointer marks, and Shift+Enter or an input method do nothing', async () => {
@@ -109,19 +111,20 @@ describe('the palette', () => {
     const { change } = renderApp(filled());
     ctrlK();
     type('cats');
-    key('ArrowDown');
+    key('ArrowUp');
+    expect(active()).toEqual(['Cats two']);
     change((s) => { s.tabs.b!.lastActiveAt = 99; }); // now the first
     expect(options()[0]).toBe('Cats two');
     expect(active()).toEqual(['Cats two']);
     type('cat');
-    expect(active()).toEqual(['Cats two']); // the first
-    key('ArrowDown');
+    expect(active()).toEqual(['Search Google for “cat”']); // a new query starts on the search
+    key('ArrowUp');
     expect(active()).toEqual(['Cats one']);
     change((s) => {
       delete s.tabs.a;
       s.groups.g1!.tabIds = ['b', 'c'];
     });
-    expect(active()).toEqual(['Cats two']);
+    expect(active()).toEqual(['Search Google for “cat”']); // the marked row is gone: back to the search
   });
 
   it('opens from text fields too, but not over a dialog, a menu or a drag, or while the key is held', async () => {
@@ -434,14 +437,26 @@ describe('history, Google and inline completion', () => {
     expect(active()).toEqual(['Gemini']);
   });
 
+  it('Backspace takes the completion, and Enter then searches Google', async () => {
+    const { host, user } = renderApp(withGemini());
+    ctrlK();
+    await user.keyboard('ge');
+    expect(input().value).toBe('gemini.google.com/app/1');
+    await user.keyboard('{Backspace}');
+    expect(input().value).toBe('ge');
+    expect(active()).toEqual(['Search Google for “ge”']);
+    key('Enter');
+    expect(host.sent).toEqual([{ type: 'openUrl', url: 'https://www.google.com/search?q=ge' }]);
+  });
+
   it('the marked row stays on the same result when late rows arrive', async () => {
     vi.useFakeTimers();
     const { host } = renderApp(filled());
     const { answer } = deferred(host);
     ctrlK();
     type('cats');
-    expect(active()).toEqual(['Cats one']); // a tab it finds strongly
-    key('ArrowDown');
+    expect(active()).toEqual(['Search Google for “cats”']);
+    key('ArrowUp');
     await pause();
     await answer('cats', { google: ['cats video'], pages: [page('https://example.org/cats', 'Cats page')] });
     expect(options()).toEqual(['Cats one', 'Cats two', 'Search Google for “cats”', 'cats video', 'Cats page']);
