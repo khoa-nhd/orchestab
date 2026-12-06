@@ -31,7 +31,7 @@ interface Session {
   matchPending: boolean; // the state was replaced: its tiles have yet to be matched to the open tabs by address
   pendingNewTab: Record<number, number>; // New Tab pages sent to a tile's address, with the time
   awake: number[]; // tabs Orchestab told Chrome never to discard by itself
-  prior: Id[]; // tiles that waited for Chrome's tabs when the session began: a restored tab may come back after startup too
+  prior: Id[]; // tiles waiting for their tab: from the session's start, or since their tab left Chrome; a restored tab takes them again
 }
 export interface Notice { at: number; message: string }
 
@@ -541,8 +541,13 @@ export class Engine {
       prior: job.session.prior,
       sleepRestored: info.sleepRestored ?? (startup && !matchPending && job.session.sleepRestored),
     }, this.ctx());
+    // A tile whose tab just left Chrome waits for it too: a window Chrome brings back (Restore, Ctrl+Shift+T, or Chrome
+    // reopened while it kept running in the background) takes its tiles again instead of a second set appearing.
+    const wasLive = (id: Id) => { const t = job.state.tabs[id]; return t !== undefined && isLive(t); };
+    const left = Object.values(state.tabs).filter((t) => t.status === 'ghost' && wasLive(t.id)).map((t) => t.id);
     job.state = state;
-    job.session.prior = job.session.prior.filter((id) => state.tabs[id]?.status === 'ghost'); // once it has a tab again, it is no longer waiting
+    job.session.prior = [...new Set([...job.session.prior, ...left])]
+      .filter((id) => state.tabs[id]?.status === 'ghost'); // once it has a tab again, it is no longer waiting
     await this.saveState(job);
     job.session.matchPending = false;
     await this.saveSession(job);

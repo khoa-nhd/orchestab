@@ -1225,6 +1225,29 @@ describe('app tab', () => {
     expect(w.tiles()).toHaveLength(3);
   });
 
+  it('a window Chrome brings back in the same browser session takes its tiles again, in their groups', async () => {
+    const urls = { Work: ['https://a.test/', 'https://b.test/'], Read: ['https://c.test/'] };
+    const open = (api: FakeApi, windowId: number) => {
+      for (const [title, list] of Object.entries(urls)) {
+        const g = api.chrome.group(list.map((url) => api.add(windowId, { url })));
+        Object.assign(api.chrome.groupInfo(g), { title, color: 'green' });
+      }
+      api.add(windowId, { url: 'https://e.test/', active: true });
+    };
+    const w = await started((api) => { open(api, 1); api.add(2, { url: 'https://keep.test/', active: true }); });
+    const shape = () => Object.values(w.state().groups).map((g) => `${g.title}: ${g.tabIds.map((id) => w.state().tabs[id]!.url).join(' ')}`).sort();
+    const before = shape();
+    for (const t of w.api.chrome.strip(1)) w.api.userClose(t.chromeTabId, true); // Chrome closed, kept running in the background
+    await w.engine.reconcile();
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * MINUTE);
+    open(w.api, 3); // reopened: Chrome restores the window
+    await w.engine.reconcile();
+    await w.engine.reconcile();
+    expect(shape()).toEqual(before);
+    expect(w.tiles().filter((t) => t.status === 'ghost')).toEqual([]);
+    checkInvariants(w.state());
+  });
+
   it('recreates nothing after the pinned app tab is closed by the user', async () => {
     const w = await started((api) => { api.add(1, { active: true }); }, initial({ pinAppTab: true }));
     w.api.settle();

@@ -14,7 +14,7 @@ export interface IngestInfo {
   sleepRestored?: boolean;
   /** Chrome tabs now showing a page the caller filters out of the snapshot. */
   hidden?: number[];
-  /** Tiles that were waiting for Chrome's tabs when the session began: a tab with their address takes them over at any time. */
+  /** Ghost tiles waiting for their tab (since the session began, or since their window closed): a tab with their address takes them over at any time, one in a Chrome group of the same title first. */
   prior?: Id[];
 }
 
@@ -193,7 +193,9 @@ export function ingest(state: AppState, snap: Snapshot, info: IngestInfo, ctx: C
     if (matched.has(st) || !isAllowedUrl(st.url)) continue;
     // After a restart or crash Chrome may bring its tabs back late (the user presses Restore): such a tab takes the
     // waiting tile again instead of a second tile appearing next to it.
-    const waiting = remaining.find((t) => t.status === 'ghost' && prior.has(t.id) && t.url === st.url);
+    const candidates = remaining.filter((t) => t.status === 'ghost' && prior.has(t.id) && t.url === st.url);
+    const title = snap.groups.find((g) => g.chromeGroupId === st.chromeGroupId)?.title;
+    const waiting = candidates.find((t) => s.groups[t.groupId]!.title === title) ?? candidates[0];
     if (waiting) {
       follow(waiting, st, ctx.now);
       byChromeId.set(st.chromeTabId, waiting);
