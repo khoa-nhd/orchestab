@@ -747,11 +747,24 @@ export class Engine {
     if (!job.session.pinnedWindows.includes(windowId)) job.session.pinnedWindows.push(windowId);
   }
 
-  /** Every window gets its pinned app tab once; if the user closes it, it stays closed. */
+  /**
+   * Every window gets its pinned app tab once; if the user closes it, it stays closed. A second pinned one is closed:
+   * Chrome can restore the old app tab after a new one was already made for its window.
+   */
   private async ensureAppTabs(job: Job, raw: ChromeTab[]): Promise<void> {
     if (!job.state.settings.pinAppTab) return;
     const { pinnedWindows } = job.session;
     for (const windowId of new Set(raw.map((t) => t.windowId))) {
+      const pinned = raw.filter((t) => t.windowId === windowId && t.pinned && this.isAppTab(t));
+      const kept = pinned.find((t) => t.active) ?? pinned[0];
+      for (const extra of pinned) {
+        if (extra === kept) continue;
+        try {
+          await this.api.closeTab(extra.id);
+        } catch (e) {
+          if (!/no tab with id/i.test(String(e))) this.fail(job, "An extra Orchestab tab couldn't be closed", e);
+        }
+      }
       if (pinnedWindows.includes(windowId)) continue;
       const existing = raw.find((t) => t.windowId === windowId && this.isAppTab(t));
       try {

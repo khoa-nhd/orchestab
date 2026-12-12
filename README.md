@@ -85,6 +85,8 @@ analytics, no remote fonts and no third-party favicon service.
 - Sync with Chrome groups covers order inside a group only; the order of panels and of Ungrouped stays in the app.
 - Sleeping a restored tab happens just after Chrome restores it, so a few tabs may load for a moment.
 - After a restart or crash, or when Chrome brings back a closed window (Ctrl+Shift+T, or Chrome reopened while it kept running in the background), each tab is matched to its waiting tile by address, preferring a tile in a group of the same name, so tiles are not doubled. A new tab you open at the address of a waiting tile takes that tile too. If the page redirected and its address changed, it gets a new tile and the old one stays as a ghost; close the ghost.
+- A window keeps one pinned Orchestab tab: a second pinned one is closed, the one you are on staying. App tabs that
+  are not pinned are left alone.
 - Never slept and never moved to Inactive by themselves: audible tabs, tabs pinned in Chrome, exempt tabs, groups and
   sites, and pages with unsaved text (best effort). Manual sleep and Inactive ignore exemptions, except that the active
   tab of a window cannot be slept.
@@ -144,6 +146,8 @@ Checked by hand in real Chrome: **not yet checked by a person.** Each line says 
   and open a third window: it gets no Orchestab tab, and the pinned tabs already open stay until you close them.
 - [ ] Restart with "Continue where you left off" on: open several sites, quit Chrome fully, start it. The tabs come back
   asleep except the visible one in each window, and the Orchestab tab is not blocked.
+- [ ] One pinned tab: with "Continue where you left off" on, quit Chrome and start it, then leave it for a long while
+  and come back. Each window has exactly one pinned Orchestab tab and no tile is shown twice.
 - [ ] Closed window comes back: with two windows and some grouped tabs in one, close that window, then press
   Ctrl+Shift+T. Its tiles turn back into open tabs in their groups; no group shows a tab twice. The same holds when
   Chrome kept running in the background after its last window closed and is opened again.

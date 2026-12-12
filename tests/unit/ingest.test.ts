@@ -404,6 +404,14 @@ describe('absence', () => {
     expect(added(s, r.state).map((t) => t.chromeTabId)).toEqual([52]); // the second tab gets a tile of its own
   });
 
+  it('a tab that returns under a new id in the same snapshot takes its tile again', () => {
+    const s = withTabs(tab('a', 'g1', 2), tab('b', 'g2', 3));
+    const r = run(s, snapOf(snapTab(60, 'https://a.test/'), snapTab(61, 'https://b.test/')));
+    expect(r.state.tabs.a).toMatchObject({ status: 'open', chromeTabId: 60, groupId: 'g1' });
+    expect(r.state.tabs.b).toMatchObject({ status: 'open', chromeTabId: 61, groupId: 'g2' });
+    expect(added(s, r.state)).toEqual([]);
+  });
+
   it('an open tab that never got a chromeTabId becomes a ghost', () => {
     const s = withTabs(tab('a', 'g1', undefined, { active: true, dirty: true }), tab('b', 'g1', 2));
     const r = run(s, snapOf(same(s.tabs.b!)));

@@ -175,6 +175,7 @@ export function ingest(state: AppState, snap: Snapshot, info: IngestInfo, ctx: C
   const snapTabs = usableTabs(snap, new Set([...closed, ...hidden]));
   const pairs = matchTabs(s, snap, { tabs: remaining, snapTabs, startup: info.startup });
   const restored: Tab[] = [];
+  const lost = new Set<Tab>(); // real tabs that are gone from this snapshot
   for (const t of remaining) {
     const st = pairs.get(t);
     if (st) {
@@ -182,6 +183,7 @@ export function ingest(state: AppState, snap: Snapshot, info: IngestInfo, ctx: C
       const wasGhost = state.tabs[t.id]!.status === 'ghost';
       if (wasGhost && !st.active && !st.discarded && !st.audible) restored.push(t);
     } else if (isLive(t)) {
+      if (t.chromeTabId !== undefined) lost.add(t);
       leaveChrome(t);
     }
   }
@@ -192,8 +194,9 @@ export function ingest(state: AppState, snap: Snapshot, info: IngestInfo, ctx: C
   for (const st of snapTabs.values()) {
     if (matched.has(st) || !isAllowedUrl(st.url)) continue;
     // After a restart or crash Chrome may bring its tabs back late (the user presses Restore): such a tab takes the
-    // waiting tile again instead of a second tile appearing next to it.
-    const candidates = remaining.filter((t) => t.status === 'ghost' && prior.has(t.id) && t.url === st.url);
+    // waiting tile again instead of a second tile appearing next to it. The same holds for a tab that returns under a
+    // new id before anything saw the old one leave.
+    const candidates = remaining.filter((t) => t.status === 'ghost' && (prior.has(t.id) || lost.has(t)) && t.url === st.url);
     const title = snap.groups.find((g) => g.chromeGroupId === st.chromeGroupId)?.title;
     const waiting = candidates.find((t) => s.groups[t.groupId]!.title === title) ?? candidates[0];
     if (waiting) {

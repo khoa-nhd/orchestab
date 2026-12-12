@@ -1248,6 +1248,44 @@ describe('app tab', () => {
     checkInvariants(w.state());
   });
 
+  it('closes the extra app tab when Chrome restores the old pinned one after a new one was made', async () => {
+    const w = await started((api) => { api.add(1, { active: true }); }, initial({ pinAppTab: true }));
+    w.api.settle();
+    w.api.chrome.setPinned(w.api.add(1, { url: APP }), true); // the tab of the last session turns up late
+    await w.engine.reconcile();
+    await w.engine.reconcile();
+    expect(appTabs(w.api, 1)).toMatchObject([{ pinned: true }]);
+    expect(w.count('createTab')).toBe(1);
+    expect(w.tiles()).toHaveLength(1);
+  });
+
+  it('keeps the app tab the user is on, and app pages that are not pinned', async () => {
+    const w = await started((api) => {
+      api.add(1, { url: APP, pinned: true });
+      api.add(1, { url: APP, pinned: true, active: true });
+      api.add(1, { url: APP });
+    }, initial({ pinAppTab: true }));
+    expect(appTabs(w.api, 1).map((t) => [t.pinned, t.active])).toEqual([[true, true], [false, false]]);
+  });
+
+  it('closes no app tab when pinning is off', async () => {
+    const w = await started((api) => { api.add(1, { url: APP, pinned: true }); api.add(1, { url: APP, pinned: true }); });
+    expect(appTabs(w.api, 1)).toHaveLength(2);
+  });
+
+  it('tabs that come back under new ids before the worker saw them leave take their tiles again', async () => {
+    const w = await started((api) => { api.add(1, { url: 'https://a.test/' }); api.add(1, { url: 'https://b.test/', active: true }); });
+    const before = w.tiles().map((t) => t.id).sort();
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 5 * MINUTE);
+    for (const t of w.api.chrome.strip(1)) w.api.chrome.close(t.chromeTabId); // no events: they were missed
+    w.api.add(2, { url: 'https://a.test/' });
+    w.api.add(2, { url: 'https://b.test/', active: true });
+    await w.engine.reconcile();
+    expect(w.tiles().map((t) => t.id).sort()).toEqual(before);
+    expect(w.tiles().filter((t) => t.status === 'ghost')).toEqual([]);
+    checkInvariants(w.state());
+  });
+
   it('recreates nothing after the pinned app tab is closed by the user', async () => {
     const w = await started((api) => { api.add(1, { active: true }); }, initial({ pinAppTab: true }));
     w.api.settle();
